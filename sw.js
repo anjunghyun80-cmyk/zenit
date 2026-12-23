@@ -3,7 +3,7 @@
 // der Cache. Eine neue Fassung der App bekommt eine neue Versionsnummer - dann
 // laedt das iPhone alles im Hintergrund frisch und die App startet einmal neu.
 
-const VERSION = 'zenit-7';
+const VERSION = 'zenit-8';
 
 const DATEIEN = [
   './', './index.html', './manifest.webmanifest', './css/zenit.css',
@@ -13,7 +13,7 @@ const DATEIEN = [
   './js/logik/ics.js', './js/logik/jahresziele.js', './js/logik/plan.js', './js/logik/snapshot.js', './js/logik/statistik.js',
   './js/logik/streak.js', './js/logik/tagesabschluss.js', './js/logik/termine.js', './js/logik/timer.js', './js/logik/training.js',
   './js/logik/workout.js', './js/logik/zeit.js', './js/logik/zustand.js',
-  './js/ui/bausteine.js', './js/ui/blockblatt.js', './js/ui/dom.js', './js/ui/einstellungen.js', './js/ui/feier.js',
+  './js/ui/aussehen.js', './js/ui/bausteine.js', './js/ui/blockblatt.js', './js/ui/dom.js', './js/ui/einstellungen.js', './js/ui/feier.js',
   './js/ui/fortschritt.js', './js/ui/heute.js', './js/ui/icons.js', './js/ui/kacheln.js', './js/ui/kalender.js', './js/ui/leben.js', './js/ui/medaille.js', './js/ui/seide.js', './js/ui/symbole.js', './js/ui/timer.js', './js/ui/ton.js',
   './js/ui/training.js', './js/ui/wecker.js', './js/ui/zauber.js', './js/ui/ziele.js',
   './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png',

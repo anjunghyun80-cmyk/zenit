@@ -24,9 +24,14 @@ function kachel({ symbol, titel, wert, unter, name, onclick, rechts = null }) {
   ])]);
 }
 
-export function kacheln(ctx) {
+/** zeigt(name): Ist die Kachel in den Einstellungen eingeschaltet? */
+export function kacheln(ctx, zeigt) {
   const jahr = Number(ctx.app.heute().slice(0, 4));
-  return el('div', { class: 'kacheln' }, [laufkachel(ctx), trainingskachel(ctx), zielkachel(ctx, jahr), zielkachel(ctx, jahr + 1)]);
+  const alle = [
+    zeigt('laufen') && laufkachel(ctx), zeigt('training') && trainingskachel(ctx),
+    ...(zeigt('jahresziele') ? [zielkachel(ctx, jahr), zielkachel(ctx, jahr + 1)] : []),
+  ].filter(Boolean);
+  return alle.length ? el('div', { class: 'kacheln' }, alle) : null;
 }
 
 function laufkachel({ app }) {

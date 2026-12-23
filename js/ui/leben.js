@@ -150,23 +150,28 @@ const abstandOben = (k) => { let y = 0; for (let n = k; n; n = n.offsetParent) y
 
 export function starteScrollen() {
   let wartet = false; let vorher = 0;
+  // Nur schreiben, was sich aendert: sonst rechnet das Handy bei jedem Bild die ganze Karte neu.
+  const setze = (k, name, wert) => { if (k.style.getPropertyValue(name) !== wert) k.style.setProperty(name, wert); };
   const bild = () => {
     wartet = false;
+    // Erst alles messen, dann alles schreiben.
     const roh = window.scrollY;
     const y = Math.max(0, roh);
-    id('kopf').classList.toggle('da', y > 62);
     const unten = y + innerHeight > document.documentElement.scrollHeight - 60;
+    const ruhig = wenigerBewegung();
+    const karten = ruhig ? [] : [...document.querySelectorAll('#inhalt .held')].map((k) => [k, (y - abstandOben(k) + 60) / k.offsetHeight]);
+
+    id('kopf').classList.toggle('da', y > 62);
     const tabs = id('tabs');
     if (y < 50 || y < vorher - 5 || unten) tabs.classList.remove('klein');
     else if (y > vorher + 5) tabs.classList.add('klein');
     vorher = y;
-    if (wenigerBewegung()) return;
-    id('licht').style.setProperty('--tiefe', Math.min(1, y / 700).toFixed(3));
-    for (const held of document.querySelectorAll('#inhalt .held')) {
-      const raus = (y - abstandOben(held) + 60) / held.offsetHeight;
-      held.style.setProperty('--raus', Math.min(1, Math.max(0, raus)).toFixed(3));
+    if (ruhig) return;
+    setze(id('licht'), '--tiefe', Math.min(1, y / 700).toFixed(2));
+    for (const [k, raus] of karten) {
+      setze(k, '--raus', Math.min(1, Math.max(0, raus)).toFixed(3));
       // Ueber den Anfang hinaus gezogen (iPhone): die Karte dehnt sich mit.
-      held.style.setProperty('--zug', (Math.min(140, Math.max(0, -roh)) / 1600).toFixed(4));
+      setze(k, '--zug', (Math.min(140, Math.max(0, -roh)) / 1600).toFixed(4));
     }
   };
   window.addEventListener('scroll', () => { if (!wartet) { wartet = true; requestAnimationFrame(bild); } }, { passive: true });
@@ -177,12 +182,11 @@ export function starteScrollen() {
 // ---------------------------------------------------------------------------
 
 export function starteNeigen() {
-  if (wenigerBewegung()) return;
   let karte = null;
   const RUHE = { '--rx': '0deg', '--ry': '0deg', '--gr': '1', '--strahl': '0deg' };
   const los = () => { for (const [k, w] of Object.entries(RUHE)) karte?.style.setProperty(k, w); karte = null; };
   const neige = (e, druck) => {
-    const ziel = e.target.closest?.('.neig') ?? null;
+    const ziel = wenigerBewegung() ? null : e.target.closest?.('.neig') ?? null;
     if (ziel !== karte) los();
     if (!ziel) return;
     karte = ziel;

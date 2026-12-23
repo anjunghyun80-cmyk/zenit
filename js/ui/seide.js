@@ -57,8 +57,8 @@ void main(){
 }`;
 
 let c = null; let gl = null; let u = null; let karte = null;
-let kaputt = false; let sichtbar = true; let laeuft = false; let nr = 0;
-let zeit = 0; let vorher = 0; let unruhigBis = 0; let letzteSpur = 0;
+let kaputt = false; let sichtbar = true; let laeuft = false; let tempo = 1; let guete = 0.75; let langsam = 0;
+let zeit = 0; let vorher = 0; let letzteSpur = 0;
 const finger = [1.1, 0.8, 0]; let druck = 0;
 const wellen = new Float32Array(24); let naechste = 0;
 const farbe = { hell: null, tief: null, dunkel: 0 }; let ziel = null;
@@ -84,7 +84,7 @@ function baue() {
 
 function miss() {
   if (!c?.clientWidth) return false;
-  const f = Math.min(2, devicePixelRatio || 1) * 0.75;
+  const f = Math.min(2, devicePixelRatio || 1) * guete;
   const [b, h] = [Math.round(c.clientWidth * f), Math.round(c.clientHeight * f)];
   if (c.width !== b || c.height !== h) { c.width = b; c.height = h; gl.viewport(0, 0, b, h); }
   return true;
@@ -106,12 +106,15 @@ function bild(jetzt) {
   laeuft = false;
   if (!c?.isConnected || !sichtbar || document.hidden) return;
   los();
-  nr += 1;
+  if (jetzt - vorher < 12) return; // 120-Hz-Bildschirme: jedes zweite Bild reicht
   const wandert = ziel && farbe.hell.some((w, i) => Math.abs(w - ziel.hell[i]) > 0.004);
-  // In Ruhe reicht jedes zweite Bild: spart Akku, sieht bei dem langsamen Fluss gleich aus.
-  if (jetzt > unruhigBis && finger[2] < 0.01 && !wandert && nr % 2) return;
+  // Unter einem offenen Blatt sieht man sie nur verschwommen: stehen lassen, dann gleitet das Blatt sauber.
+  if (!wandert && document.body.classList.contains('fest')) { vorher = jetzt; return; }
   const dt = Math.min(0.05, (jetzt - vorher) / 1000); vorher = jetzt;
-  zeit += dt;
+  zeit += dt * tempo;
+  // Kommt das Handy nicht mit, wird die Seide etwas groeber gerechnet. Das sieht man kaum, Ruckeln schon.
+  langsam = Math.max(0, langsam + (dt > 0.021 ? 1 : -0.5));
+  if (langsam > 40 && guete > 0.5) { guete = 0.5; langsam = 0; miss(); }
   finger[2] += (druck - finger[2]) * Math.min(1, dt * 9);
   if (wandert) for (const n of ['hell', 'tief']) farbe[n] = farbe[n].map((w, i) => w + (ziel[n][i] - w) * Math.min(1, dt * 7));
   male();
@@ -119,6 +122,9 @@ function bild(jetzt) {
 function los() { if (!laeuft && c?.isConnected && sichtbar && !document.hidden) { laeuft = true; requestAnimationFrame(bild); } }
 
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+
+/** Wie schnell die Seide fliesst: 1 = normal. */
+export function setzeTempo(t) { tempo = t; }
 
 /** Neue Farbe der App: die Seide faerbt sich weich um. */
 export function faerbe(stil) {
@@ -130,7 +136,8 @@ export function faerbe(stil) {
 
 /** Spannt die Seide auf eine Karte (oder nimmt sie weg, wenn es keine gibt). */
 export function bespanne(neu) {
-  if (kaputt || wenigerBewegung() || (!neu && !c)) return;
+  if (wenigerBewegung()) { karte?.classList.remove('lebt'); karte = null; c?.remove(); return; }
+  if (kaputt || (!neu && !c)) return;
   if (!neu) { c.remove(); karte = null; return; }
   if (!c && !baue()) return;
   karte?.classList.remove('lebt');
@@ -161,12 +168,10 @@ export function tropfe(x, y, staerke = 1) {
   const [a, b] = ort(x, y);
   wellen.set([a, b, zeit, staerke], naechste * 4);
   naechste = (naechste + 1) % 6;
-  unruhigBis = performance.now() + 2600;
   los();
 }
 
 export function starteSeide() {
-  if (wenigerBewegung()) return;
   const trifft = (e) => karte?.isConnected && e.target.closest?.('.lebt') === karte;
   document.addEventListener('pointerdown', (e) => {
     if (!trifft(e)) return;

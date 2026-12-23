@@ -234,13 +234,12 @@ export function formatiereDauer(minuten) {
   return `${std} Std ${rest} Min`;
 }
 
+// Einmal anlegen und behalten: jedes Mal neu waere beim Seitenwechsel spuerbar.
+const LANG = new Intl.DateTimeFormat('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+
 /** "2026-09-20" -> "Samstag, 20. September" */
 export function formatiereDatumLang(iso) {
-  return ausIso(iso).toLocaleDateString('de-DE', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-  });
+  return LANG.format(ausIso(iso));
 }
 
 /** "2026-09-20" -> "20.09." */

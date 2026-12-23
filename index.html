@@ -24,10 +24,21 @@
     try { wahl = localStorage.getItem('zenit/thema') || 'dunkel'; } catch (e) {}
     var hell = wahl === 'hell' || (wahl === 'system' && matchMedia('(prefers-color-scheme: light)').matches);
     var wurzel = document.documentElement;
+    // Groesse der Anzeige: ein schmalerer Ausschnitt fuellt denselben Bildschirm und wirkt groesser.
+    window.zenitGroesse = function (g) {
+      var f = { klein: 0.92, gross: 1.1 }[g];
+      var breite = Math.min(screen.width, screen.height);
+      var quer = matchMedia('(orientation: landscape)').matches;
+      var b = f && breite < 600 && !quer ? Math.round(breite / f) : 0;
+      document.querySelector('meta[name="viewport"]').content = (b ? 'width=' + b + ', initial-scale=' + (breite / b).toFixed(4) : 'width=device-width, initial-scale=1') + ', viewport-fit=cover';
+    };
     wurzel.dataset.modus = hell ? 'hell' : 'dunkel';
     try {
       var farbe = localStorage.getItem('zenit/farbstil');
       if (farbe) wurzel.style.cssText = farbe;
+      var look = JSON.parse(localStorage.getItem('zenit/look') || '{}');
+      ['grund', 'ecken', 'ruhe'].forEach(function (n) { if (look[n]) wurzel.dataset[n] = look[n]; });
+      if (look.groesse && look.groesse !== 'normal') window.zenitGroesse(look.groesse);
       if (localStorage.getItem('zenit/schalter') === 'farbe') wurzel.dataset.schalter = 'farbe';
     } catch (e) {}
   })();

@@ -52,14 +52,18 @@ export function tagesKontext(app, iso) {
   return { app, iso, heute, istHeute, bloecke, beiAenderung, beiSekunde, geaendert };
 }
 
+/** Ist dieser Teil der Heute-Seite eingeschaltet? */
+export const zeigtHeute = (app, name) => !(app.zustand.einstellungen.heuteAus ?? []).includes(name);
+
 export function seiteHeute(app) {
+  const wenn = (name, baue) => (zeigtHeute(app, name) ? baue(ctx) : null);
   const ctx = tagesKontext(app, app.tag);
   const { iso, heute, beiSekunde } = ctx;
   app.proSekunde = (jetzt, neueMinute) => { for (const fn of beiSekunde) fn(jetzt, neueMinute); };
   return el('div', {}, [
     titelzeile(tagesName(iso, heute), formatiereDatumLang(iso), [serieKnopf(ctx), rund('zahnrad', 'Einstellungen', () => oeffneEinstellungen(app))]),
     el('div', { class: 'spalten' }, [
-      el('div', { class: 'spalte' }, [streifen(ctx), held(ctx), hinweise(ctx), tagesziele(ctx), kacheln(ctx)]),
+      el('div', { class: 'spalte' }, [wenn('woche', streifen), held(ctx), wenn('hinweise', hinweise), wenn('ziele', tagesziele), kacheln(ctx, (name) => zeigtHeute(app, name))]),
       el('div', { class: 'spalte' }, [plan(ctx)]),
     ]),
   ]);
@@ -309,7 +313,7 @@ function plan(ctx) {
   const trotzdem = Boolean(app.zustand.schultagTrotzdem?.[iso]);
   return abschnitt('Mein Plan', [
     bloecke.length ? null : el('div', { class: 'leer' }, [el('h2', { text: 'Noch nichts geplant' }), pille('Block hinzufügen', () => blockBlatt(app, iso, null), { symbol: 'plus', klasse: 'voll' })]),
-    gruppe([...karten, aufgaben(ctx, merkeKlapp('Aufgaben'))], 'plan'),
+    gruppe([...karten, zeigtHeute(app, 'aufgaben') ? aufgaben(ctx, merkeKlapp('Aufgaben')) : null], 'plan'),
     frei ? el('div', { class: 'mitte' }, [pille(trotzdem ? 'Schule ausblenden' : 'Schule einblenden', () => app.setze(frischeHeuteAuf(setzeSchultagTrotzdem(app.zustand, iso, !trotzdem), iso)))]) : null,
   ], rund('plus', 'Block hinzufügen', () => blockBlatt(app, iso, null)));
 }

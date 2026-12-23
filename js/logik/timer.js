@@ -11,7 +11,7 @@ import { findeJetztUndNaechstes, blockStart, blockEnde } from './zeit.js';
 export const TIMER_OHNE = ['schlaf'];
 
 /** Die Auswahl in den Einstellungen: so viele Minuten vor dem Ende. */
-export const VORLAUF_WAHL = [1, 2, 3, 5];
+export const VORLAUF_WAHL = [1, 2, 3, 5, 10];
 
 /**
  * Ein Zeitpunkt (Millisekunden) aus Tag und Minute im logischen Tag.
@@ -64,6 +64,17 @@ export function sollKlingeln(timer, jetztMs, erledigt = new Set()) {
   if (!timer) return false;
   if (erledigt.has(timer.schluessel)) return false;
   return jetztMs >= timer.klingelnUm && jetztMs < timer.endeUm;
+}
+
+/**
+ * Millisekunden bis zum naechsten Sekundenwechsel - auf der Uhr oder beim
+ * gestellten Timer, je nachdem, was frueher kommt. Ein freier 1000-ms-Takt
+ * wandert dagegen langsam und ueberspringt dann einzelne Sekunden.
+ */
+export function naechsterTakt(jetztMs, endeUm = null) {
+  const uhr = 1000 - (jetztMs % 1000);
+  const rest = endeUm ? endeUm - jetztMs : 0;
+  return Math.min(uhr, rest > 0 ? rest % 1000 || 1000 : 1000) + 4;
 }
 
 /** Restzeit als "4:05", "12:30" oder "1:02:03" - nie negativ. */

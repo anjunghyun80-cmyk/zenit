@@ -50,6 +50,13 @@ export const STANDARD_EINSTELLUNGEN = {
   /** Abhaken erst, wenn der Block begonnen hat. */
   erstAbStart: true,
   toeneAn: true,
+  /** Womit die App aufgeht: heute, kalender, ziele, training, timer. */
+  startseite: 'heute',
+  /** Was auf "Heute" ausgeblendet ist: woche, hinweise, ziele, laufen, training, jahresziele, aufgaben. */
+  heuteAus: [],
+  /** Klingelton (klassisch, sanft, digital, gong) und wie laut (leise, normal, laut). */
+  klingelton: 'klassisch',
+  klingelLaut: 'normal',
 };
 
 /** Frischer Zustand mit dem Standardplan. */

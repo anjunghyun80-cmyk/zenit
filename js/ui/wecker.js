@@ -13,7 +13,7 @@ import { merke, erinnere } from '../speicher.js';
 const stumm = new Set();
 const geklingelt = new Set(erinnere('geklingelt', []));
 let offen = null;
-let wachSperre = null;
+let wachSperre = null; let wachFragt = false; let wachPause = 0;
 
 // ---------------------------------------------------------------------------
 // Der selbst gestellte Timer. Gespeichert wird nur, wann er endet - so laeuft
@@ -22,7 +22,10 @@ let wachSperre = null;
 // ---------------------------------------------------------------------------
 
 let eigener = erinnere('timer', null);
-const setzeEigenen = (neu) => { eigener = neu; merke('timer', neu); };
+let beiWechsel = () => {};
+/** fn laeuft, sobald der eigene Timer startet, haelt oder endet. */
+export const beiTimerWechsel = (fn) => { beiWechsel = fn; };
+const setzeEigenen = (neu) => { eigener = neu; merke('timer', neu); wachPause = 0; beiWechsel(); };
 
 export const eigenerTimer = () => eigener;
 export const starteTimer = (ms) => setzeEigenen({ dauer: ms, endeUm: Date.now() + ms });
@@ -48,14 +51,16 @@ export const schalteStumm = (schluessel) => { if (!stumm.delete(schluessel)) stu
 
 /** Jede Sekunde: Ist es Zeit zu klingeln? */
 export function pruefeWecker(app, jetzt) {
+  pflegeWach(app);
   if (offen) { offen.tick(jetzt); return; }
   if (eigener?.endeUm && jetzt.getTime() >= eigener.endeUm) {
     const { dauer, endeUm } = eigener;
     setzeEigenen(null);
-    if (app.seite === 'timer') app.zeichne();
+    const frische = () => { if (app.seite === 'timer') app.zeichne(); };
     // Lag das Ende laenger zurueck (App war zu), reicht ein leiser Hinweis.
-    if (jetzt.getTime() - endeUm > 600000) { app.toast(`Dein Timer war um ${uhrzeitText(endeUm)} fertig.`, 4500); return; }
-    klingle({ titel: 'Zeit ist um', gross: countdownText(dauer), text: 'Dein Timer ist fertig.', knoepfe: [['Nochmal', () => { starteTimer(dauer); if (app.seite === 'timer') app.zeichne(); }]] });
+    if (jetzt.getTime() - endeUm > 600000) { frische(); app.toast(`Dein Timer war um ${uhrzeitText(endeUm)} fertig.`, 4500); return; }
+    klingle({ titel: 'Zeit ist um', gross: countdownText(dauer), text: 'Dein Timer ist fertig.', knoepfe: [['Nochmal', () => { starteTimer(dauer); frische(); }]] });
+    frische();
     return;
   }
   const t = aktuellerTimer(app, jetzt);
@@ -90,12 +95,17 @@ function klingle({ titel, gross, bis, text, knoepfe }) {
 // ---------------------------------------------------------------------------
 
 export const wachBleibenMoeglich = () => 'wakeLock' in navigator;
-export async function setzeWachBleiben(an) {
+/** Haelt den Bildschirm an, solange ein eigener Timer laeuft oder es in den Einstellungen so steht. */
+export async function pflegeWach(app) {
   if (!wachBleibenMoeglich()) return;
+  const soll = app.zustand.einstellungen.wachBleiben || Boolean(offen) || eigener?.endeUm > Date.now();
+  if (!soll) { const alt = wachSperre; wachSperre = null; alt?.release().catch(() => {}); return; }
+  if (wachSperre || wachFragt || Date.now() < wachPause || document.visibilityState !== 'visible') return;
+  wachFragt = true;
   try {
-    if (!an) { await wachSperre?.release(); wachSperre = null; return; }
-    if (wachSperre || document.visibilityState !== 'visible') return;
-    wachSperre = await navigator.wakeLock.request('screen');
-    wachSperre.addEventListener('release', () => { wachSperre = null; });
-  } catch { wachSperre = null; }
+    const neu = await navigator.wakeLock.request('screen');
+    neu.addEventListener('release', () => { if (wachSperre === neu) wachSperre = null; });
+    wachSperre = neu;
+  } catch { wachPause = Date.now() + 15000; } // z. B. Stromsparmodus: spaeter nochmal
+  wachFragt = false;
 }

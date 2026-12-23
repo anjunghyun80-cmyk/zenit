@@ -40,7 +40,7 @@
 
   --rand: 18px;
   --luecke: 14px;
-  --rund: 28px;
+  --rund: 28px; --rund-h: 34px;
   --oben: env(safe-area-inset-top, 0px);
   --unten: env(safe-area-inset-bottom, 0px);
   --schrift: -apple-system, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", Roboto, sans-serif;
@@ -72,6 +72,13 @@
 }
 /* Winkel des Lichtschliffs auf der Held-Karte; angemeldet, damit er weich wandert */
 @property --strahl { syntax: "<angle>"; inherits: true; initial-value: 0deg; }
+
+/* Einstellungen, Aussehen: neutraler Hintergrund und andere Ecken */
+:root[data-grund="rein"] { --t: .1 !important; --grund: #000; }
+:root[data-grund="rein"][data-modus="hell"] { --grund: #f4f4f6; }
+:root[data-grund="rein"] .licht { display: none; }
+:root[data-ecken="mittel"] { --rund: 20px; --rund-h: 24px; }
+:root[data-ecken="kantig"] { --rund: 12px; --rund-h: 14px; }
 
 /* Wer auch die Schalter in seiner Farbe will, stellt das in den Einstellungen um. */
 :root[data-schalter="farbe"] { --gruen: var(--fest); }
@@ -112,11 +119,11 @@ svg { display: block; flex: none; }
 
 .kopf {
   position: fixed; inset: 0 0 auto; z-index: 20; height: calc(var(--oben) + 46px); padding-top: var(--oben);
-  display: grid; place-items: center; font-weight: 600; pointer-events: none; opacity: 0; transform: translateY(-10px);
+  display: grid; place-items: center; font-weight: 600; pointer-events: none; opacity: 0; visibility: hidden; transform: translateY(-10px);
   background: color-mix(in srgb, var(--grund) 78%, transparent); backdrop-filter: blur(24px) saturate(170%); -webkit-backdrop-filter: blur(24px) saturate(170%);
-  border-bottom: .5px solid var(--linie); transition: opacity .25s, transform .35s var(--weich);
+  border-bottom: .5px solid var(--linie); transition: opacity .25s, transform .35s var(--weich), visibility 0s .3s;
 }
-.kopf.da { opacity: 1; transform: none; }
+.kopf.da { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
 
 .titelzeile { display: flex; align-items: center; gap: 8px; padding: calc(var(--oben) + 22px) 4px 18px; }
 .titelzeile.tief { gap: 14px; }
@@ -189,7 +196,7 @@ svg { display: block; flex: none; }
 
 /* ---------- Die Held-Karte: die eine farbige Flaeche jeder Seite ---------- */
 .held {
-  position: relative; overflow: hidden; isolation: isolate; border-radius: 34px; padding: 22px; color: var(--auf);
+  position: relative; overflow: hidden; isolation: isolate; border-radius: var(--rund-h); padding: 22px; color: var(--auf);
   background: radial-gradient(90% 70% at 100% 0, rgb(255 255 255 / .14), transparent 70%), linear-gradient(165deg, var(--a1), var(--a2));
   box-shadow: inset 0 .5px 0 rgb(255 255 255 / .5), inset 0 0 0 .5px rgb(255 255 255 / .12), 0 30px 60px -32px var(--a1);
   transform-origin: 50% 100%; opacity: calc(1 - var(--raus, 0) * .7);
@@ -249,6 +256,7 @@ canvas.seide { position: absolute; inset: 0; z-index: -2; width: 100%; height: 1
 .karte, .kachel, .leer, .ziel, .dreier { background: var(--glanz), var(--karte); box-shadow: var(--schliff), var(--ruht); }
 .karte { border-radius: var(--rund); padding: 18px; }
 .kacheln { display: grid; grid-template-columns: 1fr 1fr; gap: var(--luecke); }
+.kacheln > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 .kachel { position: relative; padding: 12px 16px 16px 18px; border-radius: var(--rund); text-align: left; }
 .kachel:active { background: var(--glanz), var(--karte2); }
 .kachel-kopf { display: flex; align-items: center; gap: 7px; min-height: 36px; font-size: 15px; font-weight: 600; color: var(--text2); }
@@ -353,12 +361,12 @@ input.feld.kurz { flex: none; width: 84px; text-align: right; font-variant-numer
   width: min(430px, calc(100% - 28px)); height: 64px; padding: 4px; display: grid; grid-template-columns: repeat(5, 1fr); border-radius: 32px;
   background: var(--glas); backdrop-filter: blur(26px) saturate(180%); -webkit-backdrop-filter: blur(26px) saturate(180%);
   box-shadow: var(--schatten), inset 0 .5px 0 var(--glas-kante), inset 0 0 0 .5px color-mix(in srgb, var(--glas-kante) 55%, transparent);
-  transition: width .5s var(--weich), height .5s var(--weich); touch-action: none; user-select: none; -webkit-user-select: none;
+  transition: transform .5s var(--weich); touch-action: none; user-select: none; -webkit-user-select: none;
 }
 .tabs > i { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / 5); border-radius: 28px; background: var(--hauch); box-shadow: inset 0 .5px 0 color-mix(in srgb, var(--ton) 45%, transparent), inset 0 0 0 .5px color-mix(in srgb, var(--ton) 14%, transparent); transform: translateX(calc(var(--i) * 100%)); transition: transform .55s var(--feder-sanft), scale .4s var(--feder); }
 .tabs.zieht > i { scale: 1.08; transition: transform .1s linear, scale .3s var(--feder); }
 .tab { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; color: var(--text2); transition: color .2s; }
-.tab span { height: 15px; margin-top: 2px; transition: opacity .25s, height .5s var(--weich), margin .5s var(--weich); }
+.tab span { height: 15px; margin-top: 2px; transition: opacity .25s; }
 .tab svg { transition: transform .5s var(--feder); }
 .tab[aria-current] { color: var(--ton); }
 .tab:active svg { transform: scale(.86); }
@@ -523,7 +531,7 @@ input.feld.kurz { flex: none; width: 84px; text-align: right; font-variant-numer
 /* Das Menue: ein Stapel Karten, jedes Jahr schaut oben heraus */
 .stapel { display: grid; }
 .jahrkarte {
-  position: relative; overflow: hidden; isolation: isolate; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 16px; height: 122px; padding: 0 20px 34px; text-align: left; border-radius: 32px;
+  position: relative; overflow: hidden; isolation: isolate; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 16px; height: 122px; padding: 0 20px 34px; text-align: left; border-radius: calc(var(--rund-h) - 2px);
   background: var(--glanz), oklch(calc(18% + var(--k) * 2.4%) calc((.019 + var(--k) * .004) * var(--t)) var(--h)); box-shadow: var(--schliff), 0 -14px 26px -18px rgb(0 0 0 / .75);
   transition: transform .5s var(--feder-sanft), margin .5s var(--feder-sanft);
 }
@@ -545,7 +553,7 @@ input.feld.kurz { flex: none; width: 84px; text-align: right; font-variant-numer
 ::view-transition-old(root) { animation-duration: .15s; }
 ::view-transition-new(root) { animation-duration: .36s; animation-delay: .07s; }
 ::view-transition-group(karte) { animation-duration: .62s; animation-timing-function: cubic-bezier(.32, .72, 0, 1); }
-::view-transition-image-pair(karte) { overflow: clip; border-radius: 34px; }
+::view-transition-image-pair(karte) { overflow: clip; border-radius: var(--rund-h); }
 ::view-transition-old(karte), ::view-transition-new(karte) { width: 100%; height: 100%; object-fit: cover; object-position: 0 0; animation-duration: .42s; }
 [data-wandel="karte"]::view-transition-old(root) { animation: weicht .3s ease-in both; }
 @keyframes weicht { to { opacity: 0; transform: scale(.9); } }
@@ -617,9 +625,9 @@ input.feld.kurz { flex: none; width: 84px; text-align: right; font-variant-numer
 .ringuhr circle { fill: none; stroke: var(--karte2); stroke-width: 9; }
 .ringuhr .striche { stroke: var(--karte3); stroke-width: 3; }
 .ringuhr .striche.stark { stroke: var(--text3); stroke-width: 5; }
-.ringuhr .komet { transform-origin: 100px 100px; transition: transform 1s linear, opacity .3s; }
+.ringuhr .komet { transform-origin: 100px 100px; will-change: transform; transition: transform 1s linear, opacity .3s; }
 .ringuhr .komet circle { stroke: none; }
-.ringuhr .kern { fill: #fff; filter: drop-shadow(0 0 5px var(--ton)); }
+.ringuhr .kern { fill: #fff; }
 .ringuhr .schein { fill: var(--ton); opacity: .35; transform-box: fill-box; transform-origin: center; animation: atmen 2s ease-in-out infinite; }
 @keyframes atmen { 50% { transform: scale(1.5); opacity: .16; } }
 .da .ringuhr .lauf { animation: ringrein 1.3s var(--weich) .1s backwards; }
@@ -628,7 +636,8 @@ input.feld.kurz { flex: none; width: 84px; text-align: right; font-variant-numer
 @keyframes kometrein { from { transform: rotate(0deg); } }
 .da .ringuhr .striche { animation: stricherein 1.2s var(--weich) backwards; transform-origin: 100px 100px; }
 @keyframes stricherein { from { opacity: 0; scale: .6; rotate: -70deg; } }
-.ringuhr .lauf { transition: stroke-dashoffset 1s linear, opacity .3s; stroke: var(--ton); stroke-linecap: round; filter: drop-shadow(0 0 10px color-mix(in srgb, var(--ton) 40%, transparent)); }
+.ringuhr .lauf { transition: stroke-dashoffset 1s linear, opacity .3s; stroke: var(--ton); stroke-width: 5.5; stroke-linecap: round; }
+.ringuhr .hof { stroke-width: 15; stroke: color-mix(in srgb, var(--ton) 16%, transparent); }
 .ringuhr > div { text-align: center; padding-inline: 38px; }
 .ringuhr .anzeige { font: 600 68px/1.1 var(--schrift-gross); letter-spacing: -.055em; font-variant-numeric: tabular-nums; }
 .ringuhr .anzeige.lang { font-size: 52px; }
@@ -719,7 +728,9 @@ input.feld.kurz { flex: none; width: 84px; text-align: right; font-variant-numer
 .farbwahl [aria-pressed="true"] i { box-shadow: inset 0 1px 0 rgb(255 255 255 / .28), 0 0 0 3px var(--karte2), 0 0 0 5.5px var(--text); }
 [data-modus="hell"] .farbwahl [aria-pressed="true"] i { box-shadow: 0 0 0 3px #fff, 0 0 0 5.5px var(--text); }
 .farbwahl [aria-pressed="true"] svg { opacity: 1; }
+.farbpunkt { width: 26px; height: 26px; border-radius: 50%; flex: none; background: linear-gradient(150deg, var(--a1), var(--a2)); box-shadow: 0 0 0 1.5px var(--karte3); }
 .regler { padding: 4px 16px 18px; }
+.mischer .regler:first-child { padding-top: 14px; }
 .regler label { display: block; font-size: 14px; color: var(--text2); margin-bottom: 8px; }
 .regler input { appearance: none; -webkit-appearance: none; display: block; width: 100%; height: 30px; margin: 0; border-radius: 99px; background: var(--bogen); cursor: pointer; touch-action: none; }
 .regler input::-webkit-slider-thumb { -webkit-appearance: none; width: 38px; height: 38px; border-radius: 50%; background: var(--a1); border: 4px solid #fff; box-shadow: 0 3px 12px rgb(0 0 0 / .4); }
@@ -760,8 +771,9 @@ input.feld.kurz { flex: none; width: 84px; text-align: right; font-variant-numer
    ========================================================================== */
 @media (max-width: 899px) {
   body.fest .inhalt { transform: scale(.93); }
-  .tabs.klein { width: min(290px, calc(100% - 60px)); height: 52px; }
-  .tabs.klein .tab span { opacity: 0; height: 0; margin: 0; }
+  .tabs.klein { transform: scale(.8); }
+  .tabs.klein .tab span { opacity: 0; }
+  .tabs.klein .tab svg { transform: translateY(8px) scale(1.14); }
 }
 @media (min-width: 900px) {
   .tabs { left: 24px; top: 50%; bottom: auto; translate: 0 -50%; width: 84px; height: auto; grid-template-columns: 1fr; grid-auto-rows: 74px; border-radius: 42px; padding: 5px; }
@@ -781,3 +793,5 @@ input.feld.kurz { flex: none; width: 84px; text-align: right; font-variant-numer
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+/* Dasselbe, wenn es in den Einstellungen so gewaehlt ist */
+[data-ruhe="an"] *, [data-ruhe="an"] *::before, [data-ruhe="an"] *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }

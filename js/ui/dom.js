@@ -57,5 +57,5 @@ export function svgEl(tag, attribute = {}) {
 
 /** Will die Nutzerin oder der Nutzer weniger Bewegung? */
 export function wenigerBewegung() {
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  return document.documentElement.dataset.ruhe === 'an' || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }

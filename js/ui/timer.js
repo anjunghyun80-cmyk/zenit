@@ -19,7 +19,7 @@ export function seiteTimer(app) {
   /** von: Auftritt mit Bewegung, siehe lasseKommen */
   const zeige = (von = null) => {
     app.proSekunde = null;
-    inhalt.replaceChildren(...({ block: blockTimer, timer: eigen, stopp: stoppuhr }[app.timerArt])(app, zeige));
+    inhalt.replaceChildren(...({ block: blockTimer, timer: eigen, stopp: stoppuhr }[app.timerArt])(app, zeige).filter(Boolean));
     app.proSekunde?.(app.jetzt(), true);
     if (von) lasseKommen(flaeche, von);
   };
@@ -35,15 +35,15 @@ export function seiteTimer(app) {
 }
 
 function ringuhr() {
-  const lauf = svgEl('circle', { class: 'lauf', cx: 100, cy: 100, r: 94, 'stroke-dasharray': UMFANG, 'stroke-dashoffset': 0 });
+  // Der Bogen und ein breiter, zarter Hof darunter - ein Filter waere auf dem Handy zu teuer.
+  const [hof, lauf] = ['lauf hof', 'lauf'].map((k) => svgEl('circle', { class: k, cx: 100, cy: 100, r: 94, 'stroke-dasharray': UMFANG, 'stroke-dashoffset': 0 }));
   const svg = svgEl('svg', { viewBox: '0 0 200 200', 'aria-hidden': 'true' });
   // pathLength = 60 bzw. 12: ein Strich pro Minute, ein kraeftiger alle fuenf.
   svg.append(
-    svgEl('circle', { cx: 100, cy: 100, r: 94, style: 'stroke-width:5.5' }), lauf,
+    svgEl('circle', { cx: 100, cy: 100, r: 94, style: 'stroke-width:5.5' }), hof, lauf,
     svgEl('circle', { class: 'striche', cx: 100, cy: 100, r: 83.5, pathLength: 60, 'stroke-dasharray': '.09 .91', transform: 'rotate(-.27 100 100)' }),
     svgEl('circle', { class: 'striche stark', cx: 100, cy: 100, r: 82.5, pathLength: 12, 'stroke-dasharray': '.026 .974', transform: 'rotate(-.39 100 100)' }),
   );
-  lauf.style.strokeWidth = '5.5';
   // Der Komet sitzt am Ende des Rings und zieht mit.
   const komet = svgEl('g', { class: 'komet' });
   komet.append(svgEl('circle', { class: 'schein', cx: 194, cy: 100, r: 11 }), svgEl('circle', { class: 'kern', cx: 194, cy: 100, r: 4.6 }));
@@ -55,9 +55,9 @@ function ringuhr() {
   return {
     knoten, oben, unten,
     setze(anteil, text) {
-      lauf.setAttribute('stroke-dashoffset', String(UMFANG * (1 - Math.min(1, Math.max(0, anteil)))));
-      lauf.style.opacity = anteil > 0.002 ? '1' : '0';
-      komet.style.opacity = lauf.style.opacity;
+      const da = anteil > 0.002 ? '' : '0';
+      for (const b of [hof, lauf]) { b.setAttribute('stroke-dashoffset', String(UMFANG * (1 - Math.min(1, Math.max(0, anteil))))); b.style.opacity = da; }
+      komet.style.opacity = da;
       komet.style.transform = `rotate(${Math.min(1, Math.max(0, anteil)) * 360}deg)`;
       rolle(anzeige, text);
       anzeige.classList.toggle('lang', text.length > 5);

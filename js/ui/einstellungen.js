@@ -1,12 +1,11 @@
 // Einstellungen, Backup und die Begruessung beim ersten Start.
 
 import { el } from './dom.js';
-import { icon } from './icons.js';
-import { klick } from './ton.js';
-import { FARBEN, farbstil } from '../logik/farbe.js';
-import { sheet, gruppe, gruppenTitel, formzeile, schalter, segment, zeile, fuss, frage, knopf } from './bausteine.js';
-import { setzeWachBleiben, wachBleibenMoeglich } from './wecker.js';
-import { starteKlingeln, stoppeKlingeln } from './ton.js';
+import { farbwahl, aussehen } from './aussehen.js';
+import { zeigtHeute } from './heute.js';
+import { sheet, gruppe, gruppenTitel, formzeile, schalter, segment, chips, zeile, fuss, frage, knopf } from './bausteine.js';
+import { pflegeWach, wachBleibenMoeglich } from './wecker.js';
+import { starteKlingeln, stoppeKlingeln, KLANG_WAHL } from './ton.js';
 import { setzeEinstellung, merkeKalenderExport, kalenderVeraltet, leererZustand } from '../logik/zustand.js';
 import { VORLAUF_WAHL } from '../logik/timer.js';
 import { erzeugeBackup, backupDateiname, leseBackup } from '../logik/backup.js';
@@ -15,26 +14,6 @@ import { frischeHeuteAuf } from '../logik/snapshot.js';
 import { gibDateiHeraus, leseDateiAus, istStandalone } from '../dateien.js';
 import { merke } from '../speicher.js';
 import { farbwelle } from './zauber.js';
-
-/** Farbauswahl: fertige Farben und ein Regler fuer jeden Ton dazwischen. Faerbt sofort um. */
-function farbwahl(app) {
-  const knoepfe = FARBEN.map((f) => {
-    const s = farbstil({ id: f.id });
-    return el('button', { type: 'button', 'aria-label': f.name, title: f.name, dataset: { id: f.id }, onclick: () => { klick(); farbwelle(() => { app.setzeFarbe({ id: f.id }); regler.value = String(f.h); zeige(); }); } }, [
-      el('i', { style: { '--x1': f.id === 'nacht' || f.grau ? s['--a1'] : s['--fest-d'], '--x2': s['--a2'], '--x3': s['--auf'] } }, [icon('haken', 20, 3)]),
-    ]);
-  });
-  const bogen = `linear-gradient(90deg, ${Array.from({ length: 19 }, (_, i) => farbstil({ h: i * 20 })['--fest-d']).join(', ')})`;
-  const regler = el('input', { type: 'range', id: 'farbregler', min: 0, max: 359, step: 1, style: { '--bogen': bogen } });
-  regler.addEventListener('input', () => { app.setzeFarbe({ h: Number(regler.value) }); zeige(); });
-  const zeige = () => { for (const k of knoepfe) k.setAttribute('aria-pressed', String(k.dataset.id === app.farbe()?.id)); };
-  regler.value = String(app.farbe()?.h ?? FARBEN.find((f) => f.id === app.farbe()?.id)?.h ?? FARBEN[0].h);
-  zeige();
-  return gruppe([
-    el('div', { class: 'farbwahl', role: 'group', 'aria-label': 'Farbe der App' }, knoepfe),
-    el('div', { class: 'regler' }, [el('label', { for: 'farbregler', text: 'Oder eine eigene Farbe' }), regler]),
-  ]);
-}
 
 async function backupLaden(app) {
   const text = await leseDateiAus();
@@ -46,6 +25,8 @@ async function backupLaden(app) {
   return true;
 }
 
+let probeUhr = 0;
+
 export function oeffneEinstellungen(app) {
   const e = () => app.zustand.einstellungen;
   const setze = (name, wert) => app.setze(setzeEinstellung(app.zustand, name, wert), { still: true });
@@ -54,11 +35,19 @@ export function oeffneEinstellungen(app) {
   const abhaken = () => sheet('Schalter und Töne', () => [
     gruppe([an('Erst abhaken, wenn es losgeht', 'erstAbStart'), formzeile('Schalter in meiner Farbe', schalter({ an: app.schalterfarbe(), name: 'Schalter in meiner Farbe statt Grün', beiWechsel: app.setzeSchalterfarbe })), an('Kleine Töne', 'toeneAn')]),
   ]);
+  const heute = () => sheet('Heute-Seite', () => [
+    el('div', {}, [gruppenTitel('Das steht auf Heute'), gruppe([['woche', 'Wochenleiste'], ['hinweise', 'Ferien, Feiertage, Termine'], ['ziele', '3 Tagesziele'], ['laufen', 'Laufen'], ['training', 'Training'], ['jahresziele', 'Jahresziele'], ['aufgaben', 'Aufgaben']]
+      .map(([name, text]) => formzeile(text, schalter({ an: zeigtHeute(app, name), name: text, beiWechsel: (w) => setze('heuteAus', [...(e().heuteAus ?? []).filter((x) => x !== name), ...(w ? [] : [name])]) }))))]),
+    el('div', {}, [gruppenTitel('Damit geht Zenit auf'), chips([['heute', 'Heute'], ['kalender', 'Kalender'], ['ziele', 'Ziele'], ['training', 'Training'], ['timer', 'Timer']].map(([wert, name]) => ({ wert, name })), e().startseite, (w) => setze('startseite', w))]),
+    el('div', {}, [gruppenTitel('Ein Tag zählt für die Serie ab'), segment([50, 60, 80, 100].map((p) => ({ wert: p, name: `${p} %` })), e().streakSchwelle, (w) => setze('streakSchwelle', w))]),
+  ]);
+  const probe = () => { clearTimeout(probeUhr); starteKlingeln(); probeUhr = setTimeout(stoppeKlingeln, 2400); };
   const timer = () => sheet('Timer', () => [
-    gruppe([an('Vor Blockende klingeln', 'timerAn'), wachBleibenMoeglich() ? an('Bildschirm anlassen', 'wachBleiben', setzeWachBleiben) : null,
-      zeile({ titel: 'Klingelton testen', onclick: () => { starteKlingeln(); setTimeout(stoppeKlingeln, 1500); } })]),
+    gruppe([an('Vor Blockende klingeln', 'timerAn'), wachBleibenMoeglich() ? an('Bildschirm immer anlassen', 'wachBleiben', () => pflegeWach(app)) : null]),
+    el('div', {}, [gruppenTitel('Klingelton'), segment(KLANG_WAHL, e().klingelton, (w) => { setze('klingelton', w); probe(); })]),
+    el('div', {}, [gruppenTitel('Lautstärke'), segment([{ wert: 'leise', name: 'Leise' }, { wert: 'normal', name: 'Normal' }, { wert: 'laut', name: 'Laut' }], e().klingelLaut, (w) => { setze('klingelLaut', w); probe(); })]),
     el('div', {}, [gruppenTitel('So lange vorher'), segment(VORLAUF_WAHL.map((m) => ({ wert: m, name: `${m} Min` })), e().timerVorlauf, (m) => setze('timerVorlauf', m)),
-      fuss('Klingelt nur, solange Zenit offen und das iPhone nicht gesperrt ist.')]),
+      fuss('Klingelt, solange Zenit offen ist. Bei einem Timer, den du selbst startest, bleibt der Bildschirm von allein an.')]),
   ]);
   const kalender = () => sheet('Kalender', () => [
     gruppe([an('Feiertage in NRW', 'feiertageDE'), an('Feiertage in Korea', 'feiertageKR'),
@@ -80,6 +69,8 @@ export function oeffneEinstellungen(app) {
     el('div', {}, [gruppenTitel('Farbe'), farbwahl(app)]),
     el('div', {}, [gruppenTitel('Helligkeit'), segment([{ wert: 'dunkel', name: 'Dunkel' }, { wert: 'hell', name: 'Hell' }, { wert: 'system', name: 'Wie iPhone' }], app.thema(), (w) => farbwelle(() => app.setzeThema(w)))]),
     gruppe([
+      zeile({ symbol: 'farbe', titel: 'Aussehen', pfeil: true, onclick: () => aussehen(app) }),
+      zeile({ symbol: 'heute', titel: 'Heute-Seite', pfeil: true, onclick: heute }),
       zeile({ symbol: 'haken', titel: 'Schalter und Töne', pfeil: true, onclick: abhaken }),
       zeile({ symbol: 'timer', titel: 'Timer', pfeil: true, onclick: timer }),
       zeile({ symbol: 'kalender', titel: 'Kalender', pfeil: true, onclick: kalender }),
@@ -105,7 +96,7 @@ export function willkommen(app) {
     el('div', {}, [
       knopf('Plan aus „Mein Tag“ laden', async () => { if (await backupLaden(app)) zu(); }, '', 'runter'),
       el('div', { style: { marginTop: '8px' } }, [knopf('Mit Beispielplan starten', zu, 'zweit')]),
-      fuss('Das Backup bekommst du in „Mein Tag“ über Zahnrad, Backup und „Backup exportieren“.'),
+      fuss('Das Backup bekommst du in „Mein Tag“ oben über die zwei Schieberegler, dann „Backup exportieren“.'),
     ]),
   ], { beiZu: () => merke('begruesst', '1') });
 }

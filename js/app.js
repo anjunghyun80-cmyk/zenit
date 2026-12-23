@@ -1,15 +1,16 @@
 // Startpunkt: Zustand laden, Seiten zeigen, jede Sekunde nachsehen, was dran ist.
 // Gerechnet wird in js/logik/*, gezeichnet in js/ui/*.
 
-import { el, leere, id } from './ui/dom.js';
+import { el, leere, id, wenigerBewegung } from './ui/dom.js';
 import { icon } from './ui/icons.js';
 import { toast, etwasOffen } from './ui/bausteine.js';
 import { belebe, zaehleHoch, starteScrollen, starteNeigen, macheGleitend } from './ui/leben.js';
 import { abgang, verwandle } from './ui/zauber.js';
-import { bespanne, faerbe, starteSeide } from './ui/seide.js';
+import { bespanne, faerbe, setzeTempo, starteSeide } from './ui/seide.js';
 import { farbstil, alsText, hex } from './logik/farbe.js';
 import { ladeZustand, speichereZustand, bitteUmDauerhaftenSpeicher, merke, erinnere } from './speicher.js';
 import { logischerTag } from './logik/zeit.js';
+import { naechsterTakt } from './logik/timer.js';
 import { holeTagesplan, oeffneTag, frischeHeuteAuf, raeumeSnapshotsAuf } from './logik/snapshot.js';
 import { erledigtFuer, zieleFuer } from './logik/zustand.js';
 import { aufgabenFuer, raeumeAufgabenAuf } from './logik/aufgaben.js';
@@ -22,8 +23,8 @@ import { seiteKalender } from './ui/kalender.js';
 import { seiteZiele } from './ui/ziele.js';
 import { seiteTraining } from './ui/training.js';
 import { seiteTimer } from './ui/timer.js';
-import { pruefeWecker, inselText, setzeWachBleiben } from './ui/wecker.js';
-import { freischalten, toeneNur, klick } from './ui/ton.js';
+import { pruefeWecker, inselText, pflegeWach, eigenerTimer, beiTimerWechsel } from './ui/wecker.js';
+import { freischalten, bereiteTonVor, toeneNur, klingeltonAus, klick } from './ui/ton.js';
 import { willkommen } from './ui/einstellungen.js';
 
 const SEITEN = [
@@ -217,8 +218,19 @@ app.setzeFarbe = (wahl) => {
 };
 function faerbeLeiste() {
   const stil = farbstil(app.farbe());
-  const [h, t] = [Number(stil['--h']), Number(stil['--t'])];
-  document.querySelector('meta[name="theme-color"]').content = document.documentElement.dataset.modus === 'hell' ? hex(0.96, 0.25 * t, h) : hex(0.115, 0.24 * t, h);
+  const [h, t] = [Number(stil['--h']), Number(stil['--t']) * (app.look().grund === 'rein' ? 0 : 1)];
+  document.querySelector('meta[name="theme-color"]').content = document.documentElement.dataset.modus === 'hell' ? hex(0.96, 0.25 * t, h) : hex(t ? 0.115 : 0, 0.24 * t, h);
+}
+/** Alles andere am Aussehen. index.html setzt dieselben Werte schon vor dem ersten Bild. */
+const LOOK = { groesse: 'normal', grund: 'getoent', ecken: 'rund', fluss: 'normal', ruhe: 'aus' };
+app.look = () => ({ ...LOOK, ...erinnere('look', {}) });
+app.setzeLook = (name, wert) => { merke('look', { ...app.look(), [name]: wert }); wendeLookAn(); };
+function wendeLookAn() {
+  const look = app.look();
+  for (const n of ['grund', 'ecken', 'ruhe']) document.documentElement.dataset[n] = look[n];
+  window.zenitGroesse?.(look.groesse);
+  setzeTempo({ ruhig: 0.45, lebhaft: 1.9 }[look.fluss] ?? 1);
+  faerbeLeiste();
 }
 app.schalterfarbe = () => erinnere('schalter') === 'farbe';
 app.setzeSchalterfarbe = (an) => { merke('schalter', an ? 'farbe' : null); document.documentElement.dataset.schalter = an ? 'farbe' : 'gruen'; };
@@ -261,6 +273,13 @@ function sekunde() {
   }
 }
 
+let taktUhr = 0;
+/** Ruft sekunde() immer genau dann, wenn eine Sekunde umspringt. */
+function takt() {
+  clearTimeout(taktUhr);
+  taktUhr = setTimeout(() => { try { sekunde(); } finally { takt(); } }, naechsterTakt(Date.now(), eigenerTimer()?.endeUm));
+}
+
 // ---------------------------------------------------------------------------
 // Start
 // ---------------------------------------------------------------------------
@@ -273,13 +292,17 @@ function start() {
   app.zustand = z;
   app.oeffneTag(heute);
 
+  wendeLookAn();
   app.setzeFarbe(app.farbe());
   app.setzeThema(app.thema());
   app.setzeSchalterfarbe(app.schalterfarbe());
   toeneNur(() => app.zustand.einstellungen.toeneAn !== false);
+  klingeltonAus(() => ({ art: app.zustand.einstellungen.klingelton, laut: { leise: 0.35, laut: 1.9 }[app.zustand.einstellungen.klingelLaut] ?? 1 }));
   for (const art of ['pointerdown', 'touchend', 'keydown']) document.addEventListener(art, freischalten, { passive: true });
   id('insel').addEventListener('click', () => app.geheZu('timer'));
 
+  const erste = app.zustand.einstellungen.startseite;
+  if (SEITEN.some((s) => s.name === erste)) app.seite = erste;
   const erstesMal = geladen.herkunft === 'neu' && !erinnere('begruesst');
   app.zeichne({ auftritt: true });
   beendeStart(() => { if (erstesMal) willkommen(app); else if (geladen.herkunft === 'mein-tag') toast('Deine Daten aus „Mein Tag“ sind da.', 3600); });
@@ -288,14 +311,16 @@ function start() {
   starteNeigen();
   starteSeide();
 
-  setInterval(sekunde, 1000);
+  beiTimerWechsel(() => { pflegeWach(app); takt(); });
+  takt();
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     app.oeffneTag(app.heute());
     if (!etwasOffen() && !tippt()) app.zeichne();
-    if (app.zustand.einstellungen.wachBleiben) setzeWachBleiben(true);
+    pflegeWach(app);
+    takt();
   });
-  if (app.zustand.einstellungen.wachBleiben) setzeWachBleiben(true);
+  window.addEventListener('orientationchange', () => setTimeout(wendeLookAn, 200));
 
   bitteUmDauerhaftenSpeicher();
   starteServiceWorker();
@@ -305,7 +330,7 @@ function start() {
 function beendeStart(danach) {
   const schirm = id('start');
   if (!schirm) { danach(); return; }
-  const ruhig = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const ruhig = wenigerBewegung();
   const rest = ruhig ? 0 : Math.max(0, 1120 - performance.now());
   const inhalt = id('inhalt');
   setTimeout(() => {
@@ -313,7 +338,7 @@ function beendeStart(danach) {
     // Karten fliegen aus der Tiefe herein.
     schirm.classList.add('weg');
     setTimeout(() => belebe(inhalt.firstChild, { von: 'tiefe' }), ruhig ? 0 : 70);
-    setTimeout(() => { schirm.remove(); danach(); }, ruhig ? 60 : 1050);
+    setTimeout(() => { schirm.remove(); danach(); setTimeout(bereiteTonVor, 600); }, ruhig ? 60 : 1050);
   }, rest);
 }
 

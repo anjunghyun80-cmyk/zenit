@@ -9,11 +9,17 @@ let erlaubt = () => true;
 /** Sagt, ob die kleinen Bedientoene an sind (Einstellung). Der Wecker klingelt immer. */
 export function toeneNur(fn) { erlaubt = fn; }
 
-export function freischalten() {
+/** Legt den Ton an. Das dauert kurz, deshalb passiert es nach dem Start in Ruhe und nicht erst beim ersten Tippen. */
+export function bereiteTonVor() {
   const Klasse = window.AudioContext || window.webkitAudioContext;
-  if (!Klasse) return;
-  kontext ??= new Klasse();
-  if (kontext.state !== 'running') kontext.resume().catch(() => {});
+  try { if (Klasse) kontext ??= new Klasse(); } catch { /* dann eben beim naechsten Tippen */ }
+}
+
+export function freischalten() {
+  bereiteTonVor();
+  if (!kontext) return;
+  // Nach einem Anruf oder langer Pause laesst sich der alte Ton manchmal nicht mehr wecken: dann neu anfangen.
+  if (kontext.state !== 'running') kontext.resume().catch(() => { kontext = null; });
 }
 
 export const tonBereit = () => kontext?.state === 'running';
@@ -43,11 +49,23 @@ export const klick = () => spiele((t) => ton(420, t, 0.03, 0.03, 'triangle'));
 /** Tag komplett: ein Akkord, der sich aufbaut. */
 export const fanfare = () => spiele((t) => [523, 659, 784, 1046].forEach((f, i) => ton(f, t + i * 0.1, 0.9 - i * 0.1, 0.07)));
 
+/** Die Klingeltoene: alle = Abstand in ms, spiel(t, v) legt eine Runde ab Zeit t mit Lautstaerke v an. */
+const KLAENGE = {
+  klassisch: { alle: 1300, spiel: (t, v) => [988, 1319, 988, 1319].forEach((f, i) => { ton(f, t + i * 0.17, 0.16, 0.3 * v); ton(f * 2, t + i * 0.17, 0.1, 0.08 * v); }) },
+  sanft: { alle: 2600, spiel: (t, v) => [523, 659, 784, 1046].forEach((f, i) => ton(f, t + i * 0.3, 1.3, 0.2 * v)) },
+  digital: { alle: 1000, spiel: (t, v) => [0, 0.12, 0.24, 0.36].forEach((d) => ton(1865, t + d, 0.07, 0.12 * v, 'square')) },
+  gong: { alle: 3200, spiel: (t, v) => [[220, 0.3, 3], [331, 0.16, 2.4], [554, 0.1, 1.6], [880, 0.05, 1]].forEach(([f, g, d]) => ton(f, t, d, g * v)) },
+};
+export const KLANG_WAHL = [{ wert: 'klassisch', name: 'Klassisch' }, { wert: 'sanft', name: 'Sanft' }, { wert: 'digital', name: 'Digital' }, { wert: 'gong', name: 'Gong' }];
+let klang = () => ({ art: 'klassisch', laut: 1 });
+/** Sagt, welcher Klingelton gewaehlt ist: fn() gibt { art, laut }. */
+export function klingeltonAus(fn) { klang = fn; }
+
 function muster() {
   if (!kontext) return;
   if (kontext.state !== 'running') kontext.resume().catch(() => {});
-  const t = kontext.currentTime + 0.03;
-  [988, 1319, 988, 1319].forEach((f, i) => { ton(f, t + i * 0.17, 0.16, 0.3); ton(f * 2, t + i * 0.17, 0.1, 0.08); });
+  const { art, laut } = klang();
+  (KLAENGE[art] ?? KLAENGE.klassisch).spiel(kontext.currentTime + 0.03, laut);
 }
 
 /** Klingelt, bis stoppeKlingeln() kommt - hoechstens zwei Minuten. */
@@ -56,7 +74,7 @@ export function starteKlingeln() {
   // Wie ein echter Wecker: auch bei Stummschalter.
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* aeltere iPhones */ }
   muster();
-  takt = setInterval(muster, 1300);
+  takt = setInterval(muster, (KLAENGE[klang().art] ?? KLAENGE.klassisch).alle);
   schluss = setTimeout(stoppeKlingeln, 120000);
   try { navigator.vibrate?.([200, 100, 200]); } catch { /* egal */ }
 }
