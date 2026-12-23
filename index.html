@@ -33,6 +33,8 @@
       document.querySelector('meta[name="viewport"]').content = (b ? 'width=' + b + ', initial-scale=' + (breite / b).toFixed(4) : 'width=device-width, initial-scale=1') + ', viewport-fit=cover';
     };
     wurzel.dataset.modus = hell ? 'hell' : 'dunkel';
+    // Eigene Woche im Link (QR-Code): Ohne Manifest nimmt der Home-Bildschirm genau diesen Link mit.
+    if (location.hash.indexOf('#woche=') === 0) document.querySelector('link[rel="manifest"]').remove();
     try {
       var farbe = localStorage.getItem('zenit/farbstil');
       if (farbe) wurzel.style.cssText = farbe;

@@ -13,6 +13,7 @@ import {
   zuMinuten,
   blockStart,
   blockEnde,
+  zuRohText,
   PLAN_START_MIN,
 } from './zeit.js';
 
@@ -203,6 +204,26 @@ export function kopiereAufTage(plan, bloecke, zieltage) {
   }
 
   return neu;
+}
+
+/**
+ * Macht in einem Tag Platz fuer einen Block: Was ganz darunter liegt, faellt
+ * weg, was hineinragt, wird gekuerzt, was ihn umschliesst, wird geteilt.
+ */
+export function schaffePlatz(bloecke, block) {
+  const [s, e] = [blockStart(block), blockEnde(block)];
+  const vergeben = new Set(bloecke.map((b) => b.id));
+  return sortiereBloecke(bloecke.flatMap((b) => {
+    if (b.id === block.id || blockEnde(b) <= s || blockStart(b) >= e) return [b];
+    const davor = blockStart(b) < s ? { ...b, ende: zuRohText(s) } : null;
+    const danach = blockEnde(b) > e ? { ...b, start: zuRohText(e) } : null;
+    if (davor && danach) { // feste Kennung, damit Wochenplan und heutiger Tag zusammenpassen
+      danach.id = `${b.id}-2`;
+      while (vergeben.has(danach.id)) danach.id += '2';
+      vergeben.add(danach.id);
+    }
+    return [davor, danach].filter(Boolean);
+  }));
 }
 
 /** Ersetzt oder ergaenzt einen Block in einem Tag. Gibt einen neuen Plan zurueck. */

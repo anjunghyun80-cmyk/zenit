@@ -4,6 +4,7 @@ import { el } from './dom.js';
 import { icon } from './icons.js';
 import { schalter, markiere, abschnitt, gruppe, zeile, rund, pille, feld, wachsfeld, wischbar, beiWischen, ring, titelzeile, klappteil, vonText } from './bausteine.js';
 import { blockBlatt, loescheBlockMitFrage } from './blockblatt.js';
+import { wochenplan } from './wochenplan.js';
 import { fortschrittBlatt, tagesSerie } from './fortschritt.js';
 import { oeffneEinstellungen } from './einstellungen.js';
 import { kacheln } from './kacheln.js';
@@ -315,7 +316,7 @@ function plan(ctx) {
     bloecke.length ? null : el('div', { class: 'leer' }, [el('h2', { text: 'Noch nichts geplant' }), pille('Block hinzufügen', () => blockBlatt(app, iso, null), { symbol: 'plus', klasse: 'voll' })]),
     gruppe([...karten, zeigtHeute(app, 'aufgaben') ? aufgaben(ctx, merkeKlapp('Aufgaben')) : null], 'plan'),
     frei ? el('div', { class: 'mitte' }, [pille(trotzdem ? 'Schule ausblenden' : 'Schule einblenden', () => app.setze(frischeHeuteAuf(setzeSchultagTrotzdem(app.zustand, iso, !trotzdem), iso)))]) : null,
-  ], rund('plus', 'Block hinzufügen', () => blockBlatt(app, iso, null)));
+  ], el('span', { class: 'knoepfe' }, [rund('liste', 'Ganze Woche ändern', () => wochenplan(app)), rund('plus', 'Block hinzufügen', () => blockBlatt(app, iso, null))]));
 }
 
 // ---------------------------------------------------------------------------

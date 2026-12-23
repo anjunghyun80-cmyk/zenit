@@ -12,7 +12,8 @@ import { ladeZustand, speichereZustand, bitteUmDauerhaftenSpeicher, merke, erinn
 import { logischerTag } from './logik/zeit.js';
 import { naechsterTakt } from './logik/timer.js';
 import { holeTagesplan, oeffneTag, frischeHeuteAuf, raeumeSnapshotsAuf } from './logik/snapshot.js';
-import { erledigtFuer, zieleFuer } from './logik/zustand.js';
+import { erledigtFuer, zieleFuer, merkePlanAenderung } from './logik/zustand.js';
+import { leseWoche, setzeWocheEin } from './logik/woche.js';
 import { aufgabenFuer, raeumeAufgabenAuf } from './logik/aufgaben.js';
 import { workoutsAlsAufgaben, raeumeWorkoutLogAuf } from './logik/workout.js';
 import { raeumeTrainingsTageAuf } from './logik/training.js';
@@ -26,6 +27,7 @@ import { seiteTimer } from './ui/timer.js';
 import { pruefeWecker, inselText, pflegeWach, eigenerTimer, beiTimerWechsel } from './ui/wecker.js';
 import { freischalten, bereiteTonVor, toeneNur, klingeltonAus, klick } from './ui/ton.js';
 import { willkommen } from './ui/einstellungen.js';
+import { wocheIstDa } from './ui/wochenplan.js';
 
 const SEITEN = [
   { name: 'heute', titel: 'Heute', symbol: 'heute', bau: seiteHeute },
@@ -84,6 +86,15 @@ app.uebernimm = (zustand) => {
   app.setze(frischeHeuteAuf(zustand, app.heute()), { still: true });
   app.oeffneTag(app.heute());
   app.zeichne({ auftritt: true });
+};
+
+/** Setzt die eigene Woche aus dem QR-Code ein. Gibt die Zahl der Aenderungen zurueck, null = kein Code. */
+app.nimmWoche = (text, { still = false } = {}) => {
+  const eintraege = leseWoche(text);
+  if (!eintraege) return null;
+  const { zustand, geaendert } = setzeWocheEin(app.zustand, eintraege);
+  if (geaendert) app.setze(merkePlanAenderung(zustand), { still });
+  return geaendert;
 };
 
 // ---------------------------------------------------------------------------
@@ -291,6 +302,8 @@ function start() {
   if (geladen.herkunft === 'mein-tag') z = frischeHeuteAuf(z, heute);
   app.zustand = z;
   app.oeffneTag(heute);
+  const woche = app.nimmWoche(location.hash, { still: true });
+  window.addEventListener('hashchange', () => { const n = app.nimmWoche(location.hash); if (n !== null) wocheIstDa(app, n); });
 
   wendeLookAn();
   app.setzeFarbe(app.farbe());
@@ -305,7 +318,7 @@ function start() {
   if (SEITEN.some((s) => s.name === erste)) app.seite = erste;
   const erstesMal = geladen.herkunft === 'neu' && !erinnere('begruesst');
   app.zeichne({ auftritt: true });
-  beendeStart(() => { if (erstesMal) willkommen(app); else if (geladen.herkunft === 'mein-tag') toast('Deine Daten aus „Mein Tag“ sind da.', 3600); });
+  beendeStart(() => { if (woche !== null) wocheIstDa(app, woche); else if (erstesMal) willkommen(app); else if (geladen.herkunft === 'mein-tag') toast('Deine Daten aus „Mein Tag“ sind da.', 3600); });
 
   starteScrollen();
   starteNeigen();

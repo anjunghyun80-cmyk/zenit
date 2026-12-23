@@ -3,6 +3,7 @@
 import { el } from './dom.js';
 import { farbwahl, aussehen } from './aussehen.js';
 import { zeigtHeute } from './heute.js';
+import { wochenplan, fuegeWocheEin } from './wochenplan.js';
 import { sheet, gruppe, gruppenTitel, formzeile, schalter, segment, chips, zeile, fuss, frage, knopf } from './bausteine.js';
 import { pflegeWach, wachBleibenMoeglich } from './wecker.js';
 import { starteKlingeln, stoppeKlingeln, KLANG_WAHL } from './ton.js';
@@ -61,6 +62,7 @@ export function oeffneEinstellungen(app) {
     el('div', {}, [gruppe([
       zeile({ symbol: 'hoch', titel: 'Backup sichern', onclick: async () => { const wie = await gibDateiHeraus(backupDateiname(app.jetzt()), 'application/json', erzeugeBackup(app.zustand, app.jetzt()), 'Zenit Backup'); if (wie === 'geladen') app.toast('Backup gespeichert'); } }),
       zeile({ symbol: 'runter', titel: 'Backup laden', onclick: () => frage('Backup laden?', 'Alles, was gerade in Zenit steht, wird ersetzt.', [{ text: 'Datei auswählen', klasse: '', fn: async () => { if (await backupLaden(app)) { zu(); alleZu(); } } }, { text: 'Abbrechen' }]) }),
+      zeile({ symbol: 'liste', titel: 'Kopierte Woche einfügen', onclick: () => fuegeWocheEin(app) }),
     ]), fuss('Alles liegt nur auf diesem Gerät. Mach ab und zu ein Backup.')]),
     gruppe([zeile({ symbol: 'korb', titel: 'Alles löschen', klasse: 'rot', onclick: () => frage('Wirklich alles löschen?', 'Plan, Ziele, Training und Kalender sind dann weg. Das lässt sich nicht rückgängig machen.', [{ text: 'Alles löschen', klasse: 'gefahr', fn: () => { zu(); alleZu(); app.uebernimm(leererZustand()); app.toast('Alles gelöscht'); } }, { text: 'Behalten' }]) })]),
   ]);
@@ -69,6 +71,7 @@ export function oeffneEinstellungen(app) {
     el('div', {}, [gruppenTitel('Farbe'), farbwahl(app)]),
     el('div', {}, [gruppenTitel('Helligkeit'), segment([{ wert: 'dunkel', name: 'Dunkel' }, { wert: 'hell', name: 'Hell' }, { wert: 'system', name: 'Wie iPhone' }], app.thema(), (w) => farbwelle(() => app.setzeThema(w)))]),
     gruppe([
+      zeile({ symbol: 'liste', titel: 'Wochenplan', pfeil: true, onclick: () => wochenplan(app) }),
       zeile({ symbol: 'farbe', titel: 'Aussehen', pfeil: true, onclick: () => aussehen(app) }),
       zeile({ symbol: 'heute', titel: 'Heute-Seite', pfeil: true, onclick: heute }),
       zeile({ symbol: 'haken', titel: 'Schalter und Töne', pfeil: true, onclick: abhaken }),

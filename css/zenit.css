@@ -346,6 +346,13 @@ input.feld.kurz { flex: none; width: 84px; text-align: right; font-variant-numer
 .segment button:active { opacity: .6; }
 .seite > .segment { margin-bottom: var(--luecke); }
 
+.klebt { position: sticky; top: -6px; z-index: 5; margin: -6px -16px -12px; padding: 6px 16px 12px; background: var(--karte); }
+[data-modus="hell"] .klebt { background: var(--grund); }
+.wochenliste { min-height: 62vh; }
+.wochenliste .uhr { width: 46px; flex: none; font-variant-numeric: tabular-nums; color: var(--text2); }
+.wochenliste .mitte { display: flex; justify-content: center; gap: 8px; margin-top: 16px; }
+.knoepfe { display: flex; gap: 8px; }
+
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip { min-height: 40px; padding: 0 14px; border-radius: 99px; background: var(--fuell); font-size: 15px; font-weight: 500; display: inline-flex; align-items: center; gap: 7px; transition: transform .35s var(--feder), background .2s, color .2s; }
 .chip:active { transform: scale(.94); }
