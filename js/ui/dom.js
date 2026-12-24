@@ -55,6 +55,16 @@ export function svgEl(tag, attribute = {}) {
   return knoten;
 }
 
+/**
+ * Handy oder Tablet (bedient mit dem Finger)? Dort sind viele Bewegungen einfacher gebaut:
+ * Safari laesst nur schlichte Verschiebungen und Blenden den Grafikchip allein machen.
+ * Die passenden Regeln im CSS stehen unter "@media (pointer: coarse)".
+ */
+export const amHandy = window.matchMedia('(pointer: coarse)').matches;
+
+/** Fuehrt fn aus, nachdem das naechste Bild zu sehen ist: Die Antwort auf den Finger kommt zuerst, die Arbeit danach. */
+export const nachBild = (fn) => requestAnimationFrame(() => setTimeout(fn, 0));
+
 /** Will die Nutzerin oder der Nutzer weniger Bewegung? */
 export function wenigerBewegung() {
   return document.documentElement.dataset.ruhe === 'an' || window.matchMedia('(prefers-reduced-motion: reduce)').matches;

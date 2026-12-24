@@ -2,6 +2,7 @@
 
 import { el } from './dom.js';
 import { sheet, gruppe, formzeile, feld, chips, segment, schalter, knopf, frage, gruppenTitel } from './bausteine.js';
+import { zeitpaar } from './rad.js';
 import { KATEGORIE_SYMBOLE } from './symbole.js';
 import { KATEGORIEN, kategorieAbhakbar } from '../daten/kategorien.js';
 import { WOCHENTAG_NAMEN } from '../daten/standardplan.js';
@@ -63,28 +64,17 @@ export function blockBlatt(app, iso, block, { jedeWoche = false, danach } = {}) 
   let abhakbarSelbst = !neu;
 
   const titel = feld({ value: b.titel, placeholder: 'Was steht an?', klasse: 'gross', maxlength: 60, 'aria-label': 'Titel' });
-  const start = feld({ type: 'time', value: zuText(zuMinuten(b.start)) });
-  const ende = feld({ type: 'time', value: zuText(zuMinuten(b.ende)) });
+  const zeiten = zeitpaar(zuText(zuMinuten(b.start)), zuText(zuMinuten(b.ende))); // wer den Start verschiebt, behaelt die Dauer
   const notiz = feld({ value: b.notiz, placeholder: 'Notiz', maxlength: 120, 'aria-label': 'Notiz' });
   const fehler = el('p', { class: 'fehler', role: 'alert', hidden: true });
   const abhakbar = schalter({ an: b.abhakbar, name: 'Abhakbar', beiWechsel: (an) => { b.abhakbar = an; abhakbarSelbst = true; } });
   const erinnerung = schalter({ an: b.erinnerung, name: 'Kalender-Erinnerung', beiWechsel: (an) => { b.erinnerung = an; } });
   const nurSchule = schalter({ an: istNurSchule(b, alle), name: 'Nur an Schultagen', beiWechsel: (an) => { b.nurSchule = an; } });
 
-  // Wer den Start verschiebt, will meist die Dauer behalten.
-  let vorher = start.value;
-  start.addEventListener('change', () => {
-    if (!start.value || !ende.value) return;
-    const dauer = (zuMinuten(ende.value) - zuMinuten(vorher) + 1440) % 1440;
-    ende.value = zuText(zuMinuten(start.value) + dauer);
-    vorher = start.value;
-  });
-
   const sichern = () => {
     const melde = (text) => { fehler.textContent = text; fehler.hidden = false; fehler.scrollIntoView({ block: 'nearest' }); return false; };
-    if (!start.value || !ende.value) return melde('Trag Start und Ende ein.');
     // Der Tag geht bis 05:00 am naechsten Morgen, 00:30 gehoert also noch dazu.
-    let s = zuMinuten(start.value); let e = zuMinuten(ende.value);
+    let s = zuMinuten(zeiten.wert.start); let e = zuMinuten(zeiten.wert.ende);
     if (s < 300) s += 1440;
     while (e <= s) e += 1440;
     const fertig = { ...b, titel: titel.value.trim(), notiz: notiz.value.trim(), start: zuRohText(s), ende: zuRohText(e) };
@@ -107,7 +97,7 @@ export function blockBlatt(app, iso, block, { jedeWoche = false, danach } = {}) 
 
   schliesse = sheet(neu ? 'Neuer Block' : 'Block ändern', (zu) => [
     gruppe([el('div', { class: 'zeile' }, [titel])]),
-    el('div', {}, [gruppe([formzeile('Start', start), formzeile('Ende', ende), el('div', { class: 'zeile' }, [notiz])]), fehler]),
+    el('div', {}, [gruppe([...zeiten.zeilen, el('div', { class: 'zeile' }, [notiz])]), fehler]),
     el('div', {}, [gruppenTitel('Art'), chips(Object.entries(KATEGORIEN).map(([wert, k]) => ({ wert, name: k.kurz, symbol: KATEGORIE_SYMBOLE[wert] })), b.kategorie, (k) => {
       b.kategorie = k;
       if (!abhakbarSelbst) { b.abhakbar = kategorieAbhakbar(k); abhakbar.setze(b.abhakbar); }

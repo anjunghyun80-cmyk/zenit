@@ -13,8 +13,8 @@
   "theme_color": "#04070f",
   "categories": ["productivity", "lifestyle"],
   "icons": [
-    { "src": "icons/icon-192.png", "type": "image/png", "sizes": "192x192", "purpose": "any" },
-    { "src": "icons/icon-512.png", "type": "image/png", "sizes": "512x512", "purpose": "any" },
-    { "src": "icons/icon-512.png", "type": "image/png", "sizes": "512x512", "purpose": "maskable" }
+    { "src": "icons/zenit-192.png", "type": "image/png", "sizes": "192x192", "purpose": "any" },
+    { "src": "icons/zenit-512.png", "type": "image/png", "sizes": "512x512", "purpose": "any" },
+    { "src": "icons/zenit-512.png", "type": "image/png", "sizes": "512x512", "purpose": "maskable" }
   ]
 }

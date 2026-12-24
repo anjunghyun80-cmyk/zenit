@@ -3,7 +3,7 @@
 //   zustand.laeufe:        [ {id, datum, km, sekunden, notiz} ]
 
 import { neueId } from './plan.js';
-import { ausIso, zuIso, tagVerschieben, tageDazwischen, montagDerWoche } from './zeit.js';
+import { ausIso, zuIso, tagVerschieben, tageDazwischen, montagDerWoche, formatiereDatumLang } from './zeit.js';
 import { istWorkoutErledigt, schalteWorkout } from './workout.js';
 
 // ---------------------------------------------------------------------------
@@ -186,7 +186,7 @@ const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'A
 export function kilometerVerlauf(zustand, heuteIso, art = 'woche') {
   const laeufe = alleLaeufe(zustand);
   const summe = (passt) => runde(laeufe.filter(passt).reduce((s, l) => s + l.km, 0));
-  const tag = (iso, kurz) => ({ kurz, lang: ausIso(iso).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }), km: summe((l) => l.datum === iso), jetzt: iso === heuteIso });
+  const tag = (iso, kurz) => ({ kurz, lang: formatiereDatumLang(iso), km: summe((l) => l.datum === iso), jetzt: iso === heuteIso });
   const [jahr, monat] = heuteIso.split('-').map(Number);
 
   if (art === 'jahr') {

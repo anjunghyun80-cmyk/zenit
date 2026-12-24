@@ -3,7 +3,9 @@
 import { el, svgEl } from './dom.js';
 import { segment, gruppe, zeile, pille, schalter, formzeile, titelzeile } from './bausteine.js';
 import { klick } from './ton.js';
+import { fuehlbar } from './gefuehl.js';
 import { rolle, lasseKommen } from './leben.js';
+import { dauerrad } from './rad.js';
 import { aktuellerTimer, eigenerTimer, starteTimer, haltTimer, weiterTimer, loescheTimer, istStumm, schalteStumm } from './wecker.js';
 import { countdownText, uhrzeitText, zeitpunkt } from '../logik/timer.js';
 import { findeJetztUndNaechstes, blockStart, blockEnde, zuText } from '../logik/zeit.js';
@@ -109,7 +111,7 @@ function blockTimer(app, neu) {
 function kreis(text, klasse, fn, aus = false) {
   const k = el('button', { class: `kreis ${klasse}`, type: 'button', text, onclick: () => { klick(); fn(); } });
   k.disabled = aus;
-  return k;
+  return fuehlbar(k);
 }
 
 function eigen(app, neu) {
@@ -129,42 +131,14 @@ function eigen(app, neu) {
   const wahl = erinnere('raeder', [0, 25, 0]);
   const start = kreis('Start', 'los', () => { merke('raeder', wahl); starteTimer((wahl[0] * 3600 + wahl[1] * 60 + wahl[2]) * 1000); neu('tiefe'); });
   const pruefe = () => { start.disabled = wahl.every((w) => !w); };
-  const raeder = el('div', { class: 'raeder' }, [[24, 'Std'], [60, 'Min'], [60, 'Sek']].flatMap(([n, name], i) => [
-    rad(n, wahl[i], name, (w) => { wahl[i] = w; pruefe(); }), el('span', { class: 'radname', style: { '--s': String(i) }, text: name, 'aria-hidden': 'true' }),
-  ]));
+  const raeder = dauerrad({ sekunden: wahl[0] * 3600 + wahl[1] * 60 + wahl[2], beiWahl: (s) => { wahl.splice(0, 3, Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60); pruefe(); } });
+  raeder.classList.add('frei');
   pruefe();
   return [
     raeder,
     el('div', { class: 'chips vorlagen' }, [[5, '5 Min'], [15, '15 Min'], [25, '25 Min'], [45, '45 Min']].map(([m, name]) => pille(name, () => { starteTimer(m * 60000); neu('tiefe'); }))),
     el('div', { class: 'zweiknoepfe' }, [kreis('Löschen', '', () => { merke('raeder', [0, 0, 0]); neu(); }, wahl.every((w) => !w)), start]),
   ];
-}
-
-/** Drehrad wie in der Uhr-App: scrollt und rastet ein, geht auch mit Pfeiltasten. */
-function rad(anzahl, wert, name, beiWahl) {
-  const HOEHE = 42;
-  const zeilen = Array.from({ length: anzahl }, (_, i) => el('div', { text: String(i) }));
-  const r = el('div', { class: 'rad', tabindex: '0', role: 'spinbutton', 'aria-label': name, 'aria-valuemin': '0', 'aria-valuemax': String(anzahl - 1) }, zeilen);
-  let jetzt = -1;
-  const setze = (w, melden = true) => {
-    if (w === jetzt) return;
-    zeilen[jetzt]?.classList.remove('an');
-    zeilen[w].classList.add('an');
-    if (melden && jetzt >= 0) { klick(); beiWahl(w); }
-    jetzt = w;
-    r.setAttribute('aria-valuenow', String(w));
-  };
-  const lies = () => Math.min(anzahl - 1, Math.max(0, Math.round(r.scrollTop / HOEHE)));
-  setze(wert, false);
-  requestAnimationFrame(() => { r.scrollTop = wert * HOEHE; r.addEventListener('scroll', () => setze(lies()), { passive: true }); });
-  r.addEventListener('click', (e) => { const i = zeilen.indexOf(e.target); if (i >= 0) r.scrollTo({ top: i * HOEHE, behavior: 'smooth' }); });
-  r.addEventListener('keydown', (e) => {
-    const d = { ArrowUp: -1, ArrowDown: 1, PageUp: -10, PageDown: 10 }[e.key];
-    if (!d) return;
-    e.preventDefault();
-    r.scrollTo({ top: Math.min(anzahl - 1, Math.max(0, jetzt + d)) * HOEHE });
-  });
-  return r;
 }
 
 // ---------------------------------------------------------------------------

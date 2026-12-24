@@ -40,6 +40,13 @@ export function feiertageDE(jahr) {
   return liste.map(([iso, name]) => ({ iso, name, land: 'de' })).sort(nachDatum);
 }
 
+/** Festtage, die im Kalender stehen sollen, aber keine gesetzlichen Feiertage sind. */
+export function festtageDE(jahr) {
+  const ostern = ostersonntag(Number(jahr));
+  return [[ostern, 'Ostersonntag'], [tagVerschieben(ostern, 49), 'Pfingstsonntag'], [`${jahr}-12-24`, 'Heiligabend'], [`${jahr}-12-31`, 'Silvester']]
+    .map(([iso, name]) => ({ iso, name, land: 'de', gesetzlich: false }));
+}
+
 /**
  * Koreanische Feiertage 2026-2032 samt Ersatzfeiertagen (sonst leer).
  * Einmalige Wahltage sind nicht enthalten.
@@ -102,15 +109,21 @@ export function feiertageKR(jahr) {
     .sort(nachDatum);
 }
 
-/** Alle Feiertage eines Jahres nach Auswahl. */
+const gemerkt = new Map();
+/** Alle Feiertage und Festtage eines Jahres nach Auswahl. Gemerkt, weil der Kalender fuer jeden Tag fragt. */
 function feiertageImJahr(jahr, { de = true, kr = true } = {}) {
-  return [...(de ? feiertageDE(jahr) : []), ...(kr ? feiertageKR(jahr) : [])].sort(nachDatum);
+  const schluessel = `${jahr}${de ? 'd' : ''}${kr ? 'k' : ''}`;
+  if (!gemerkt.has(schluessel)) gemerkt.set(schluessel, rechneJahr(jahr, de, kr));
+  return gemerkt.get(schluessel);
+}
+function rechneJahr(jahr, de, kr) {
+  return [...(de ? [...feiertageDE(jahr), ...festtageDE(jahr)] : []), ...(kr ? feiertageKR(jahr) : [])].sort(nachDatum);
 }
 
 /** Feiertage an diesem Datum (leer, wenn keiner). */
 export function feiertageAm(iso, optionen = {}) {
   if (!ISO_MUSTER.test(String(iso))) return [];
-  return feiertageImJahr(Number(iso.slice(0, 4)), optionen).filter((f) => f.iso === iso);
+  return feiertageImJahr(Number(iso.slice(0, 4)), { de: optionen.de, kr: optionen.kr }).filter((f) => f.iso === iso);
 }
 
 /** Die naechsten Feiertage ab (inklusive) abIso. */
@@ -138,6 +151,6 @@ export function ferienAm(iso) {
 export function istSchulfrei(iso) {
   const ferien = ferienAm(iso);
   if (ferien) return { grund: ferien.name, bis: ferien.bis };
-  const [feiertag] = feiertageAm(iso, { de: true, kr: false });
+  const feiertag = feiertageAm(iso, { de: true, kr: false }).find((f) => f.gesetzlich !== false);
   return feiertag ? { grund: feiertag.name, bis: iso } : null;
 }

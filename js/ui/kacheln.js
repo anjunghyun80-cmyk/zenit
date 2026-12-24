@@ -5,14 +5,12 @@ import { el } from './dom.js';
 import { icon } from './icons.js';
 import { rund } from './bausteine.js';
 import { zahl } from './leben.js';
-import { laufBlatt } from './training.js';
+import { laufBlatt, km } from './training.js';
 import { tagVerschieben, wochentagVonIso } from '../logik/zeit.js';
 import { WOCHENTAG_NAMEN } from '../daten/standardplan.js';
 import { kilometerVerlauf } from '../logik/training.js';
 import { workoutsFuerTag, alleWorkouts, istWorkoutErledigt } from '../logik/workout.js';
 import { jahresFortschritt } from '../logik/jahresziele.js';
-
-const km = (n) => (Math.round(n * 10) / 10).toLocaleString('de-DE', { maximumFractionDigits: 1 });
 
 /** Die ganze Karte ist ein Knopf, nur "rechts" liegt darueber. onclick bekommt die Kachel. */
 function kachel({ symbol, titel, wert, unter, name, onclick, rechts = null }) {

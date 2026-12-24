@@ -9,12 +9,15 @@ import { BEREICH_SYMBOLE } from './symbole.js';
 import { konfetti, feuerwerk } from './feier.js';
 import { klick } from './ton.js';
 import { rolle, lasseKommen, zaehleHoch } from './leben.js';
+import { zahlrad, radzeile } from './rad.js';
 import { tagesKontext, tagesziele } from './heute.js';
 import { BEREICHE, zieleImJahr, neuesJahresziel, pruefeJahresziel, speichereJahresziel, loescheJahresziel, schalteSchritt, setzeStand, schalteJahresziel, verschiebeJahresziel, fortschritt, jahresFortschritt, jahresLage, jahresAuswahl } from '../logik/jahresziele.js';
 import { neueId } from '../logik/plan.js';
 
-const zahl = (n) => Number(n).toLocaleString('de-DE', { maximumFractionDigits: 2 });
-const lies = (text) => Number(String(text).trim().replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
+const ZAHL = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
+const zahl = (n) => ZAHL.format(Number(n));
+/** Kilometer und Aehnliches zaehlt man mit einer Stelle nach dem Komma, Buecher nicht. */
+const mitKomma = (einheit, ...werte) => /^(km|kg|l|liter|std|stunden)$/i.test(String(einheit).trim()) || werte.some((w) => Number(w) % 1 !== 0);
 
 export function seiteZiele(app) {
   return app.zieleAnsicht === 'jahr' ? jahresseite(app) : menue(app);
@@ -103,13 +106,11 @@ function jahresseite(app) {
   beiWischen(held, (r) => wahl.querySelector(`[data-wert="${app.jahr + r}"]`)?.click());
   zeige();
 
-  const seite = el('div', {}, [
+  return el('div', {}, [
     titelzeile('Jahresziele', null, rund('plus', 'Neues Ziel', () => zielBlatt(app, app.jahr, null), 'voll'), app.schliesseJahr),
     wahl,
     el('div', { class: 'spalten' }, [el('div', { class: 'spalte' }, [el('div', { class: 'auf' }, [held])]), liste]),
   ]);
-  seite.dataset.titel = 'Jahresziele';
-  return seite;
 }
 
 function leererZustand(app, jahr) {
@@ -155,11 +156,10 @@ function zielKarte(app, jahr, ziel, frischeKopf) {
   const teile = [];
   if (ziel.art === 'zahl') {
     menge = el('div', {}, [el('span', { text: zahl(ziel.stand) }), el('small', { text: ` von ${zahl(ziel.ziel)} ${ziel.einheit}` })]);
-    const schritt = ziel.ziel >= 1000 ? 50 : ziel.ziel >= 200 ? 5 : 1;
     teile.push(el('div', { class: 'ziel-stand' }, [
       menge,
-      rund('minus', `${schritt} weniger`, () => geaendert(setzeStand(app.zustand, jahr, ziel.id, holen().stand - schritt))),
-      rund('plus', `${schritt} mehr`, () => geaendert(setzeStand(app.zustand, jahr, ziel.id, holen().stand + schritt))),
+      rund('minus', 'Etwas abziehen', () => mengeBlatt(holen(), -1, (stand) => geaendert(setzeStand(app.zustand, jahr, ziel.id, stand)))),
+      rund('plus', 'Etwas dazu eintragen', () => mengeBlatt(holen(), 1, (stand) => geaendert(setzeStand(app.zustand, jahr, ziel.id, stand)))),
     ]));
   } else if (ziel.schritte.length) {
     teile.push(el('div', { class: 'schritte' }, ziel.schritte.map((s) => {
@@ -186,14 +186,29 @@ function zielKarte(app, jahr, ziel, frischeKopf) {
   return karte;
 }
 
+/** Wie viel kommt dazu (richtung 1) oder weg (-1)? Oben steht gross, wo man danach ist. */
+function mengeBlatt(z, richtung, fertig) {
+  const max = richtung > 0 ? Math.max(z.ziel, 10) : Math.max(1, Math.ceil(z.stand));
+  let um = Math.min(max, z.ziel >= 1000 ? 50 : z.ziel >= 200 ? 5 : 1);
+  const danach = () => Math.max(0, Math.round((z.stand + richtung * um) * 100) / 100);
+  const gross = el('b');
+  const zeige = () => { gross.textContent = zahl(danach()); };
+  const rad = zahlrad({ wert: um, max, komma: mitKomma(z.einheit, z.stand), einheit: z.einheit, name: richtung > 0 ? 'Dazu' : 'Weniger', beiWahl: (n) => { um = n; zeige(); } });
+  zeige();
+  sheet(richtung > 0 ? 'Wie viel dazu?' : 'Wie viel weniger?', () => [el('div', { class: 'danach', role: 'status' }, [gross, el('span', { text: `von ${zahl(z.ziel)} ${z.einheit}` })]), gruppe([rad])], { sichern: () => { if (um > 0) fertig(danach()); } });
+  rad.schwinge();
+}
+
 function zielBlatt(app, jahr, ziel, vorlage = {}) {
   const z = ziel ? { ...ziel, schritte: ziel.schritte.map((s) => ({ ...s })) } : neuesJahresziel(vorlage);
   const titel = feld({ mehrzeilig: true, klasse: 'gross', rows: 2, placeholder: 'Mein Ziel', maxlength: 90, 'aria-label': 'Ziel' });
   titel.value = z.titel;
   const warum = feld({ value: z.warum, placeholder: 'Warum ist dir das wichtig?', maxlength: 160, 'aria-label': 'Warum' });
-  const menge = feld({ klasse: 'kurz', inputmode: 'decimal', value: z.ziel ? String(z.ziel).replace('.', ',') : '', placeholder: '100' });
-  const bisher = feld({ klasse: 'kurz', inputmode: 'decimal', value: String(z.stand || 0).replace('.', ',') });
   const einheit = feld({ klasse: 'kurz', value: z.einheit, placeholder: 'km', maxlength: 14 });
+  const eh = () => einheit.value.trim();
+  const menge = radzeile('Ziel', { text: () => (z.ziel ? `${zahl(z.ziel)} ${eh()}` : ''), beiAuf: () => { z.ziel ||= 100; }, bau: () => zahlrad({ wert: z.ziel, max: 99999, komma: mitKomma('', z.ziel), name: 'Ziel', beiWahl: (n) => { z.ziel = n; menge.frische(); } }) });
+  const bisher = radzeile('Bisher geschafft', { text: () => `${zahl(z.stand || 0)} ${eh()}`, bau: () => zahlrad({ wert: z.stand || 0, max: Math.max(z.ziel || 0, 100), komma: mitKomma(eh(), z.stand), einheit: eh(), name: 'Bisher geschafft', beiWahl: (n) => { z.stand = n; bisher.frische(); } }) });
+  einheit.addEventListener('input', () => { menge.frische(); bisher.frische(); });
   const fehler = el('p', { class: 'fehler', role: 'alert', hidden: true });
   const messung = el('div');
 
@@ -206,7 +221,7 @@ function zielBlatt(app, jahr, ziel, vorlage = {}) {
   const neuerSchritt = () => { z.schritte.push({ id: neueId(), text: '', erledigt: false }); zeichneMessung(); [...messung.querySelectorAll('input')].at(-1)?.focus(); };
   const zeichneMessung = () => {
     messung.replaceChildren(gruppe(z.art === 'zahl'
-      ? [formzeile('Ziel', menge), formzeile('Einheit', einheit), formzeile('Bisher geschafft', bisher)]
+      ? [menge, formzeile('Einheit', einheit), bisher]
       : [...z.schritte.map(schrittZeile), zeile({ symbol: 'plus', titel: 'Schritt hinzufügen', onclick: neuerSchritt })]));
   };
   zeichneMessung();
@@ -223,7 +238,7 @@ function zielBlatt(app, jahr, ziel, vorlage = {}) {
     ]), 300); }, 'gefahr') : null,
   ], {
     sichern: () => {
-      const fertig = { ...z, titel: titel.value.trim(), warum: warum.value.trim(), einheit: einheit.value.trim(), ziel: z.art === 'zahl' ? lies(menge.value) : z.ziel, stand: z.art === 'zahl' ? Math.max(0, lies(bisher.value) || 0) : z.stand, schritte: z.schritte.map((s) => ({ ...s, text: s.text.trim() })).filter((s) => s.text) };
+      const fertig = { ...z, titel: titel.value.trim(), warum: warum.value.trim(), einheit: eh(), schritte: z.schritte.map((s) => ({ ...s, text: s.text.trim() })).filter((s) => s.text) };
       const problem = z.art === 'zahl' && !(fertig.ziel > 0) ? 'Trag ein, welche Zahl du erreichen willst.' : pruefeJahresziel(fertig);
       if (problem) { fehler.textContent = problem; fehler.hidden = false; fehler.scrollIntoView({ block: 'nearest' }); return false; }
       app.setze(speichereJahresziel(app.zustand, jahr, fertig));

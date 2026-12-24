@@ -8,6 +8,12 @@ import { baueStandardplan } from './plan.js';
 import { WOCHENTAGE } from '../daten/standardplan.js';
 import { wochentagVonIso } from './zeit.js';
 
+/** So heissen die Termine im Beispielplan. */
+const PLATZHALTER = /^(Fahrt zum |Weg zum )?(Verein|Training|Unterricht|Kurs|Sportverein|Samstagskurs)$/;
+
+/** Steht im Plan noch der Beispielplan statt der eigenen Woche? */
+export const istBeispielwoche = (plan) => Object.values(plan ?? {}).flat().filter((b) => PLATZHALTER.test(b.titel)).length >= 6;
+
 const inText = (code) => new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(atob(code.replace(/-/g, '+').replace(/_/g, '/')), (z) => z.charCodeAt(0)));
 const inCode = (text) => btoa(String.fromCharCode(...new TextEncoder().encode(text))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 

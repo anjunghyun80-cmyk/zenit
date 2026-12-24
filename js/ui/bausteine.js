@@ -4,8 +4,9 @@
 import { el, id, svgEl } from './dom.js';
 import { icon } from './icons.js';
 import { tick, klick } from './ton.js';
-import { funken } from './leben.js';
+import { funken, istUnten } from './leben.js';
 import { energie } from './zauber.js';
+import { fuehlbar } from './gefuehl.js';
 
 // ---------------------------------------------------------------------------
 // Schalter
@@ -77,8 +78,8 @@ export const gruppe = (kinder, klasse = '') => el('div', { class: `gruppe ${klas
 export const gruppenTitel = (text) => el('h3', { class: 'gruppe-titel', text });
 export const fuss = (text) => el('p', { class: 'fuss', text });
 
-/** Kopf jeder Seite: grosser Titel, Zeile darunter, Knoepfe rechts. zurueck: Pfeil links. */
-export const titelzeile = (titel, unter, rechts = [], zurueck = null) => el('div', { class: `titelzeile auf ${zurueck ? 'tief' : ''}` }, [zurueck ? rund('links', 'Zurück', zurueck) : null, el('h1', {}, [titel, unter ? el('small', { text: unter }) : null]), ...[].concat(rechts)]);
+/** Kopf jeder Seite: grosser Titel, Zeile darunter, Knoepfe rechts. zurueck: Pfeil links. Bleibt beim Scrollen oben. */
+export const titelzeile = (titel, unter, rechts = [], zurueck = null) => el('div', { class: `titelzeile auf ${zurueck ? 'tief' : ''} ${istUnten() ? 'klein' : ''}` }, [zurueck ? rund('links', 'Zurück', zurueck) : null, el('h1', {}, [el('span', { text: titel }), unter ? el('small', { text: unter }) : null]), ...[].concat(rechts)]);
 
 /** Fortschrittsring. ring.setze(0..1) aendert ihn. */
 export function ring(p, { groesse, dicke, inhalt } = {}) {
@@ -147,7 +148,7 @@ export function segment(optionen, wert, beiWahl) {
     for (const k of huelle.querySelectorAll('button')) k.setAttribute('aria-pressed', String(k.dataset.wert === String(w)));
   };
   for (const o of optionen) {
-    huelle.append(el('button', { type: 'button', dataset: { wert: String(o.wert) }, onclick: () => { klick(); setze(o.wert); beiWahl(o.wert); } }, [o.name]));
+    huelle.append(fuehlbar(el('button', { type: 'button', dataset: { wert: String(o.wert) }, onclick: () => { klick(); setze(o.wert); beiWahl(o.wert); } }, [o.name])));
   }
   setze(wert);
   return huelle;
@@ -177,13 +178,22 @@ export const feld = (attribute) => el(attribute.mehrzeilig ? 'textarea' : 'input
   ...Object.fromEntries(Object.entries(attribute).filter(([k]) => !['mehrzeilig', 'klasse', 'type'].includes(k))),
 });
 
+/** Neuere Browser lassen Textfelder von selbst mitwachsen (field-sizing), aeltere brauchen Hilfe. */
+const WAECHST = CSS.supports('field-sizing', 'content');
+/** Alle Felder zusammen: erst alles zuruecksetzen, dann alles messen, dann alles setzen. So wird die Seite nur einmal vermessen. */
+export function passeFelder(felder) {
+  if (WAECHST) return;
+  for (const f of felder) f.style.height = 'auto';
+  const hoehen = felder.map((f) => f.scrollHeight);
+  felder.forEach((f, i) => { if (hoehen[i]) { f.style.height = `${hoehen[i]}px`; f.gepasst = true; } });
+}
+
 /** Textfeld, das mitwaechst: lange Ziele brechen um statt abgeschnitten zu werden. */
 export function wachsfeld(attribute) {
   const f = feld({ ...attribute, mehrzeilig: true, klasse: 'wachs', rows: 1 });
   f.value = attribute.value ?? '';
-  const passe = () => { f.style.height = 'auto'; if (f.scrollHeight) f.style.height = `${f.scrollHeight}px`; };
-  f.addEventListener('input', () => { if (f.value.includes('\n')) f.value = f.value.replace(/\n+/g, ' '); passe(); });
-  requestAnimationFrame(passe);
+  f.addEventListener('input', () => { if (f.value.includes('\n')) f.value = f.value.replace(/\n+/g, ' '); passeFelder([f]); });
+  requestAnimationFrame(() => { if (!f.gepasst) passeFelder([f]); }); // auf den Seiten macht das schon app.js
   return f;
 }
 
@@ -322,6 +332,8 @@ export function sheet(titel, bau, { sichern, beiZu } = {}) {
   kopf.addEventListener('pointercancel', los);
 
   schliesse = oeffneBlende(blatt, beiZu);
+  // Was wenig Platz braucht, schwebt als Glas ueber der Seite. Klebt oben eine Leiste, muss das Blatt deckend sein.
+  blatt.classList.toggle('kurz', blatt.offsetHeight < innerHeight * 0.78 && !blatt.querySelector('.klebt'));
   return zu;
 }
 
@@ -329,11 +341,12 @@ export function sheet(titel, bau, { sichern, beiZu } = {}) {
 export function frage(titel, text, knoepfe) {
   let schliesse = () => {};
   const karte = el('div', { class: 'frage', role: 'alertdialog', 'aria-modal': 'true', 'aria-label': titel }, [
-    el('h2', { text: titel }), el('p', { text }),
-    ...knoepfe.map((k) => knopf(k.text, () => { schliesse(); k.fn?.(); }, k.klasse ?? 'zweit')),
+    el('h2', { text: titel }), text ? el('p', { text }) : null,
+    ...knoepfe.map((k) => fuehlbar(knopf(k.text, () => { schliesse(); k.fn?.(); }, k.klasse ?? 'zweit'))),
   ]);
   schliesse = oeffneBlende(karte);
-  karte.querySelector('button')?.focus({ preventScroll: true });
+  // Bei etwas Unwiderruflichem ist nie der Loeschknopf vorgewaehlt.
+  [...karte.querySelectorAll('button')].at(karte.querySelector('.gefahr') ? -1 : 0)?.focus({ preventScroll: true });
 }
 
 // ---------------------------------------------------------------------------

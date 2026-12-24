@@ -2,9 +2,10 @@
 
 import { el } from './dom.js';
 import { icon } from './icons.js';
-import { schalter, markiere, abschnitt, gruppe, zeile, rund, pille, feld, wachsfeld, wischbar, beiWischen, ring, titelzeile, klappteil, vonText } from './bausteine.js';
+import { schalter, markiere, abschnitt, gruppe, zeile, rund, pille, feld, wachsfeld, wischbar, beiWischen, ring, titelzeile, klappteil, vonText, frage } from './bausteine.js';
 import { blockBlatt, loescheBlockMitFrage } from './blockblatt.js';
-import { wochenplan } from './wochenplan.js';
+import { wochenplan, wocheFehlt } from './wochenplan.js';
+import { landName } from './kalender.js';
 import { fortschrittBlatt, tagesSerie } from './fortschritt.js';
 import { oeffneEinstellungen } from './einstellungen.js';
 import { kacheln } from './kacheln.js';
@@ -14,13 +15,14 @@ import { rolle, funken } from './leben.js';
 import { energie } from './zauber.js';
 import { TERMIN_SYMBOLE } from './symbole.js';
 import { merke, erinnere } from '../speicher.js';
+import { teileDesTages } from '../logik/plan.js';
 
-import { blockStart, blockEnde, zuText, formatiereDatumLang, tagVerschieben, montagDerWoche, findeJetztUndNaechstes, tageDazwischen, minutenImLogischenTag } from '../logik/zeit.js';
+import { blockStart, blockEnde, zuText, formatiereDatumLang, tagVerschieben, montagDerWoche, findeJetztUndNaechstes, tageDazwischen, minutenImLogischenTag, ausIso } from '../logik/zeit.js';
 import { countdownText, uhrzeitText, zeitpunkt } from '../logik/timer.js';
 import { setzeErledigt, istErledigt, darfAbhaken, zieleFuer, setzeZiel, autoAbhakenZieleBlock, uebernehmeOffeneZiele, schonGefeiert, markiereGefeiert } from '../logik/zustand.js';
 import { fuegeAufgabeHinzu, aufgabenFuer, schalteAufgabe, loescheAufgabe, offeneVonGestern, uebernimmOffeneAufgaben } from '../logik/aufgaben.js';
 import { tagesBilanz, sollFeiern } from '../logik/tagesabschluss.js';
-import { feiertageAm, istSchulfrei } from '../logik/feiertage.js';
+import { feiertageAm, ferienAm, istSchulfrei } from '../logik/feiertage.js';
 import { setzeSchultagTrotzdem } from '../logik/freieTage.js';
 import { frischeHeuteAuf } from '../logik/snapshot.js';
 import { termineAm } from '../logik/termine.js';
@@ -64,7 +66,7 @@ export function seiteHeute(app) {
   return el('div', {}, [
     titelzeile(tagesName(iso, heute), formatiereDatumLang(iso), [serieKnopf(ctx), rund('zahnrad', 'Einstellungen', () => oeffneEinstellungen(app))]),
     el('div', { class: 'spalten' }, [
-      el('div', { class: 'spalte' }, [wenn('woche', streifen), held(ctx), wenn('hinweise', hinweise), wenn('ziele', tagesziele), kacheln(ctx, (name) => zeigtHeute(app, name))]),
+      el('div', { class: 'spalte' }, [wenn('woche', streifen), held(ctx), wocheFehlt(app), wenn('hinweise', hinweise), wenn('ziele', tagesziele), kacheln(ctx, (name) => zeigtHeute(app, name))]),
       el('div', { class: 'spalte' }, [plan(ctx)]),
     ]),
   ]);
@@ -199,12 +201,12 @@ const imSchulfrei = (app, iso) => {
 function hinweise({ app, iso }) {
   const e = app.zustand.einstellungen;
   const anlass = (symbol, titel, wert) => el('div', { class: 'zeile' }, [icon(symbol, 20, 2.1), el('span', { class: 'zeile-text' }, [el('b', { text: titel })]), el('span', { class: 'wert', text: wert })]);
-  const frei = imSchulfrei(app, iso);
-  const rest = frei ? tageDazwischen(iso, frei.bis) : 0;
+  const ferien = e.ferienBeachten === false ? null : ferienAm(iso);
   const alle = [
     ...termineAm(app.zustand, iso).map((t) => anlass(TERMIN_SYMBOLE[t.art], t.titel, t.uhrzeit ? `${t.uhrzeit} Uhr` : t.alter ? `wird ${t.alter}` : '')),
-    ...feiertageAm(iso, { de: e.feiertageDE, kr: e.feiertageKR }).map((f) => anlass('stern', f.name, f.land === 'de' ? 'NRW' : 'Korea')),
-    frei ? anlass('frei', frei.grund, rest > 0 ? `noch ${rest} ${rest === 1 ? 'Tag' : 'Tage'}` : 'letzter Tag') : null,
+    ...feiertageAm(iso, { de: e.feiertageDE, kr: e.feiertageKR }).map((f) => anlass('stern', f.name, landName(f))),
+    // Das Enddatum statt "noch 14 Tage": Das klang, als waeren die Ferien erst in 14 Tagen.
+    ferien ? anlass('frei', ferien.name, iso === ferien.bis ? 'letzter Tag' : `bis ${ausIso(ferien.bis).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}`) : null,
   ].filter(Boolean);
   return alle.length ? el('div', { class: 'auf' }, [gruppe(alle, 'hinweise')]) : null;
 }
@@ -251,21 +253,21 @@ export function tagesziele({ app, iso, istHeute, geaendert, bloecke, beiAenderun
 }
 
 // ---------------------------------------------------------------------------
-// Der Plan: Morgen, Nachmittag, Abend und Aufgaben zum Aufklappen
+// Der Plan: Morgenroutine, Vormittag, Nachmittag, Abend und Aufgaben zum Aufklappen
 // ---------------------------------------------------------------------------
 
 function plan(ctx) {
   const { app, iso, istHeute, bloecke, beiAenderung, beiSekunde, geaendert } = ctx;
-  const teile = [['Morgen', 0, 720], ['Nachmittag', 720, 1080], ['Abend', 1080, 9999]]
-    .map(([name, a, z]) => ({ name, bloecke: bloecke.filter((b) => blockStart(b) >= a && blockStart(b) < z) }))
-    .filter((t) => t.bloecke.length);
+  const teile = teileDesTages(bloecke);
   const zeilen = [];
 
-  // Aufgeklappt ist, was gerade dran ist. Die eigene Wahl gilt, bis der Tag wechselt.
+  // Aufgeklappt ist, was gerade dran ist, und die Morgenroutine, solange sie nicht fertig
+  // ist. Die eigene Wahl gilt, bis der Tag wechselt.
   if (app.planOffen?.iso !== iso) {
     const minute = minutenImLogischenTag(app.jetzt());
     const dran = istHeute ? teile.find((t) => t.bloecke.some((b) => blockEnde(b) > minute)) : teile[0];
-    app.planOffen = { iso, teile: new Set([(dran ?? teile.at(-1))?.name]) };
+    const routine = teile.find((t) => t.name === 'Morgenroutine' && t.bloecke.some((b) => b.abhakbar && !istErledigt(app.zustand, iso, b.id)));
+    app.planOffen = { iso, teile: new Set([routine?.name, (dran ?? teile.at(-1))?.name]) };
   }
 
   const merkeKlapp = (name) => ({ offen: app.planOffen.teile.has(name), beiKlapp: (an) => { if (an) app.planOffen.teile.add(name); else app.planOffen.teile.delete(name); } });
@@ -333,11 +335,12 @@ function aufgaben({ app, iso, geaendert }, klapp) {
     const alle = aufgabenFuer(app.zustand, iso);
     if (alle.length) teil.stand(...vonText(alle.filter((a) => a.erledigt).length, alle.length)); else teil.stand(gestern ? `${gestern} von gestern` : 'Keine');
     liste.replaceChildren(...alle.map((a) => {
+      const weg = () => { geaendert(loescheAufgabe(app.zustand, iso, a.id)); zeichne(); };
       const z = el('div', { class: `zeile ${a.erledigt ? 'fertig' : ''}` }, [
-        el('span', { class: 'zeile-text' }, [el('b', { text: a.text })]),
+        el('button', { class: 'zeile-text', type: 'button', 'aria-label': `${a.text}, löschen`, onclick: () => frage(a.text, '', [{ text: 'Aufgabe löschen', klasse: 'gefahr', fn: weg }, { text: 'Behalten' }]) }, [el('b', { text: a.text })]),
         schalter({ an: a.erledigt, name: `${a.text} erledigt`, beiWechsel: (an) => { markiere(z, an); geaendert(schalteAufgabe(app.zustand, iso, a.id)); teil.stand(...vonText(aufgabenFuer(app.zustand, iso).filter((x) => x.erledigt).length, alle.length)); } }),
       ]);
-      return wischbar(z, () => { geaendert(loescheAufgabe(app.zustand, iso, a.id)); zeichne(); });
+      return wischbar(z, weg);
     }), ...[vonGestern, neueZeile].filter(Boolean));
   };
   const eingabe = feld({ placeholder: 'Neue Aufgabe', 'aria-label': 'Neue Aufgabe', maxlength: 120, enterkeyhint: 'done' });

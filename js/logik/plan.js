@@ -102,6 +102,28 @@ export function habitVonTitel(titel) {
   return HABITS.find((h) => h.titel === titel)?.schluessel ?? null;
 }
 
+/** Damit geht es aus dem Haus oder an die Arbeit: Hier endet die Morgenroutine. */
+const gehtLos = (b) => ['weg', 'kurs'].includes(b.kategorie) || (b.kategorie === 'schule' && /schule|kurs|unterricht/i.test(b.titel));
+
+/**
+ * Teilt einen Tag in Morgenroutine, Vormittag, Nachmittag und Abend.
+ * Eine Morgenroutine gibt es nur, wenn morgens auch etwas zu tun ist.
+ * @returns {Array<{name:string, bloecke:Array}>} leere Teile fehlen
+ */
+export function teileDesTages(bloecke) {
+  const alle = sortiereBloecke(bloecke);
+  const vormittags = alle.filter((b) => blockStart(b) < 720);
+  const ende = vormittags.findIndex(gehtLos);
+  const frueh = ende < 0 ? vormittags : vormittags.slice(0, ende);
+  const routine = frueh.some((b) => b.abhakbar) ? frueh : [];
+  return [
+    { name: 'Morgenroutine', bloecke: routine },
+    { name: 'Vormittag', bloecke: vormittags.slice(routine.length) },
+    { name: 'Nachmittag', bloecke: alle.filter((b) => blockStart(b) >= 720 && blockStart(b) < 1080) },
+    { name: 'Abend', bloecke: alle.filter((b) => blockStart(b) >= 1080) },
+  ].filter((t) => t.bloecke.length);
+}
+
 /** Alle Bloecke eines Tages, die man abhaken kann. */
 export function abhakbareBloecke(bloecke) {
   return bloecke.filter((b) => b.abhakbar);

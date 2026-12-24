@@ -5,17 +5,20 @@
 
 import { el } from './dom.js';
 import { icon } from './icons.js';
-import { schalter, markiere, abschnitt, gruppe, zeile, rund, pille, sheet, feld, wachsfeld, formzeile, chips, knopf, wischbar, gruppenTitel, segment, ring, titelzeile, klappteil, vonText } from './bausteine.js';
+import { schalter, markiere, abschnitt, gruppe, zeile, rund, pille, sheet, feld, wachsfeld, chips, knopf, wischbar, gruppenTitel, segment, ring, titelzeile, klappteil, vonText } from './bausteine.js';
 import { tick, klick } from './ton.js';
 import { konfetti, feuerwerk } from './feier.js';
 import { zahl } from './leben.js';
+import { raeder, zahlrad, dauerrad, tagesrad, tagName, radzeile, zeitpaar } from './rad.js';
+import { mengenStufen, MENGE_START, mitZehntel, zehntelVon, vermuteteZeit } from '../logik/rad.js';
 import { WOCHENTAGE, WOCHENTAG_KURZ, WOCHENTAG_NAMEN } from '../daten/standardplan.js';
-import { montagDerWoche, tagVerschieben, formatiereDatumLang, formatiereDauer, ausIso, wochentagVonIso } from '../logik/zeit.js';
+import { montagDerWoche, tagVerschieben, formatiereDatumLang, formatiereDatumMittel, formatiereDauer, wochentagVonIso } from '../logik/zeit.js';
 import { setzeEinstellung } from '../logik/zustand.js';
 import { WORKOUT_ARTEN, EINHEITEN, neuesWorkout, neueUebung, neuesTeil, uebungText, pruefeWorkout, speichereWorkout, loescheWorkout, workoutsFuerTag, alleWorkouts, istWorkoutErledigt, vorschlaegeAusPlan, minutenProWoche } from '../logik/workout.js';
-import { trainingsTag, schalteAusruestung, setzeTrainingsZiel, workoutFortschritt, schalteUebungMitAbschluss, schalteWorkoutGanz, neuerLauf, pruefeLauf, alleLaeufe, speichereLauf, loescheLauf, tempoText, dauerText, leseDauer, kilometerVerlauf, laufRekorde } from '../logik/training.js';
+import { trainingsTag, schalteAusruestung, setzeTrainingsZiel, workoutFortschritt, schalteUebungMitAbschluss, schalteWorkoutGanz, neuerLauf, pruefeLauf, alleLaeufe, speichereLauf, loescheLauf, tempoText, dauerText, kilometerVerlauf, laufRekorde } from '../logik/training.js';
 
-const km = (n) => (Math.round(n * 10) / 10).toLocaleString('de-DE', { maximumFractionDigits: 1 });
+const KM = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
+export const km = (n) => KM.format(Math.round(n * 10) / 10);
 const symbolFuer = (w) => ({ cardio: 'laufen', verein: 'pokal' }[w.art] ?? 'hantel');
 
 export function seiteTraining(app) {
@@ -189,7 +192,7 @@ function laufansicht(app) {
         el('div', {}, [el('b', { text: r.schnellster ? tempoText(r.schnellster.km, r.schnellster.sekunden) : '0:00' }), el('span', { text: 'bestes Tempo' })]),
       ]) : null,
       laeufe.length ? abschnitt('Meine Läufe', gruppe(gezeigt.map((l) => wischbar(
-        zeile({ titel: `${km(l.km)} km`, unter: ausIso(l.datum).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' }), wert: `${tempoText(l.km, l.sekunden)} /km`, onclick: () => laufBlatt(app, l) }),
+        zeile({ titel: `${km(l.km)} km`, unter: formatiereDatumMittel(l.datum), wert: `${tempoText(l.km, l.sekunden)} /km`, onclick: () => laufBlatt(app, l) }),
         () => app.setze(loescheLauf(app.zustand, l.id)),
       ))), laeufe.length > gezeigt.length ? pille(`Alle ${laeufe.length}`, () => { app.alleLaeufeZeigen = true; app.zeichne(); }) : null) : el('div', { class: 'leer auf' }, [
         el('h2', { text: 'Noch kein Lauf' }), knopf('Lauf eintragen', () => laufBlatt(app, null), '', 'plus'),
@@ -242,41 +245,37 @@ function wochenziel(app) {
 
 function wochenzielBlatt(app) {
   let soll = app.zustand.einstellungen.wochenKm ?? 10;
-  const wert = el('b', { text: String(soll) });
-  const aendere = (d) => { soll = Math.min(200, Math.max(1, soll + d)); wert.textContent = String(soll); klick(); };
-  sheet('Wochenziel', () => [el('div', { class: 'mengenwahl' }, [rund('minus', 'Weniger', () => aendere(-1)), el('div', { role: 'status' }, [wert, el('span', { text: 'km pro Woche' })]), rund('plus', 'Mehr', () => aendere(1))])],
-    { sichern: () => { app.setze(setzeEinstellung(app.zustand, 'wochenKm', soll)); } });
+  const rad = raeder([{ anzahl: 200, wert: soll - 1, name: 'Kilometer pro Woche', text: (i) => String(i + 1), einheit: 'km', beiWahl: (i) => { soll = i + 1; } }]);
+  sheet('Wochenziel', () => [gruppe([rad])], { sichern: () => { app.setze(setzeEinstellung(app.zustand, 'wochenKm', soll)); } });
+  rad.schwinge();
 }
 
 export function laufBlatt(app, lauf) {
-  const l = lauf ?? neuerLauf({ datum: app.heute() });
-  const strecke = feld({ klasse: 'kurz', inputmode: 'decimal', value: lauf ? String(l.km).replace('.', ',') : '', placeholder: '5,0' });
-  const zeit = feld({ klasse: 'kurz', inputmode: 'numeric', value: lauf ? dauerText(l.sekunden) : '', placeholder: '28:30' });
-  const datum = feld({ type: 'date', value: l.datum, max: app.heute() });
+  const letzter = alleLaeufe(app.zustand)[0];
+  // Ein neuer Lauf faengt bei der Strecke vom letzten Mal an.
+  const l = lauf ? { ...lauf } : { ...neuerLauf({ datum: app.heute() }), km: letzter ? mitZehntel(Math.floor(letzter.km), zehntelVon(letzter.km)) || 5 : 5 };
   const notiz = feld({ value: l.notiz, placeholder: 'Wie war es?', maxlength: 100, 'aria-label': 'Notiz' });
   const tempo = el('p', { class: 'fuss', role: 'status' });
   const fehler = el('p', { class: 'fehler', role: 'alert', hidden: true });
-  const wert = () => ({ km: Number(strecke.value.replace(',', '.')), sekunden: leseDauer(zeit.value) ?? 0 });
-  // Die Zifferntastatur hat keinen Doppelpunkt: "2830" wird beim Tippen zu "28:30".
-  zeit.addEventListener('input', () => {
-    const z = zeit.value.replace(/\D/g, '').slice(0, 6);
-    zeit.value = z.length <= 2 ? z : z.length <= 4 ? `${z.slice(0, -2)}:${z.slice(-2)}` : `${z.slice(0, -4)}:${z.slice(-4, -2)}:${z.slice(-2)}`;
-  });
-  const zeige = () => { const w = wert(); const t = tempoText(w.km, w.sekunden); tempo.textContent = t ? `Tempo: ${t} Minuten pro Kilometer` : 'Zeit in Minuten und Sekunden, zum Beispiel 28:30'; };
-  strecke.addEventListener('input', zeige); zeit.addEventListener('input', zeige); zeige();
+  const frisch = () => { const t = tempoText(l.km, l.sekunden); tempo.textContent = t ? `Tempo: ${t} Minuten pro Kilometer` : ''; fehler.hidden = true; };
+  const strecke = radzeile('Strecke', { text: () => (l.km ? `${String(l.km).replace('.', ',')} km` : ''), bau: () => zahlrad({ wert: l.km, max: 200, komma: true, einheit: 'km', name: 'Kilometer', beiWahl: (n) => { l.km = n; strecke.frische(); frisch(); } }) });
+  const zeit = radzeile('Zeit', { text: () => (l.sekunden ? dauerText(l.sekunden) : ''), beiAuf: () => { l.sekunden ||= vermuteteZeit(l.km, letzter); frisch(); }, bau: () => dauerrad({ sekunden: l.sekunden, beiWahl: (n) => { l.sekunden = n; zeit.frische(); frisch(); } }) });
+  const datum = radzeile('Datum', { text: () => tagName(l.datum, app.heute()), bau: () => tagesrad({ wert: l.datum, heute: app.heute(), beiWahl: (d) => { l.datum = d; datum.frische(); } }) });
+  if (!lauf) strecke.klappe(true, true);
+  frisch();
   sheet(lauf ? 'Lauf ändern' : 'Lauf eintragen', (zu) => [
-    el('div', {}, [gruppe([formzeile('Strecke in km', strecke), formzeile('Zeit', zeit), formzeile('Datum', datum), el('div', { class: 'zeile' }, [notiz])]), tempo, fehler]),
+    el('div', {}, [gruppe([strecke, zeit, datum, el('div', { class: 'zeile' }, [notiz])]), fehler, tempo]),
     lauf ? knopf('Lauf löschen', () => { zu(); app.setze(loescheLauf(app.zustand, l.id)); }, 'gefahr') : null,
   ], { sichern: () => {
-    const fertig = { ...l, ...wert(), datum: datum.value, notiz: notiz.value.trim() };
+    const fertig = { ...l, notiz: notiz.value.trim() };
     const problem = pruefeLauf(fertig);
-    if (problem) { fehler.textContent = problem; fehler.hidden = false; return false; }
+    if (problem) { fehler.textContent = problem; fehler.hidden = false; if (!l.sekunden) zeit.klappe(true); fehler.hidden = false; return false; }
     const vorher = laufRekorde(app.zustand).laengster;
     app.setze(speichereLauf(app.zustand, fertig));
     if (!lauf && vorher && fertig.km > vorher.km) { konfetti(); feuerwerk(); app.toast('Neuer Rekord: dein längster Lauf!'); } else app.toast('Lauf gesichert');
     return true;
   } });
-  if (!lauf) setTimeout(() => strecke.focus(), 350);
+  if (!lauf) strecke.rad.schwinge();
 }
 
 // ---------------------------------------------------------------------------
@@ -325,15 +324,15 @@ function wochenansicht(app) {
 function workoutBlatt(app, workout, tag = wochentagVonIso(app.trainingsTag)) {
   const w = neuesWorkout(workout ? structuredClone(workout) : { tage: [tag] });
   const name = feld({ value: w.name, placeholder: 'Name, z. B. Krafttraining', klasse: 'gross', maxlength: 40, 'aria-label': 'Name' });
-  const start = feld({ type: 'time', value: w.start });
-  const ende = feld({ type: 'time', value: w.ende });
+  const zeiten = zeitpaar(w.start, w.ende);
   const notiz = feld({ value: w.notiz, placeholder: 'Notiz', maxlength: 140, 'aria-label': 'Notiz' });
   const fehler = el('p', { class: 'fehler', role: 'alert', hidden: true });
   const uebungen = el('div'); const packen = el('div');
 
+  const ohne = (u) => { w.uebungen = w.uebungen.filter((x) => x !== u); zeichneUebungen(); };
   const zeichneUebungen = () => uebungen.replaceChildren(gruppe([
-    ...w.uebungen.map((u) => wischbar(zeile({ titel: u.name, unter: uebungText(u), pfeil: true, onclick: () => uebungBlatt(u, () => zeichneUebungen()) }), () => { w.uebungen = w.uebungen.filter((x) => x !== u); zeichneUebungen(); })),
-    zeile({ symbol: 'plus', titel: 'Übung hinzufügen', onclick: () => { const u = neueUebung({ saetze: 3, wiederholungen: 12 }); uebungBlatt(u, () => { w.uebungen.push(u); zeichneUebungen(); }, true); } }),
+    ...w.uebungen.map((u) => wischbar(zeile({ titel: u.name, unter: uebungText(u), pfeil: true, onclick: () => uebungBlatt(u, () => zeichneUebungen(), { weg: () => ohne(u) }) }), () => ohne(u))),
+    zeile({ symbol: 'plus', titel: 'Übung hinzufügen', onclick: () => { const u = neueUebung({ saetze: 3, wiederholungen: 12 }); uebungBlatt(u, () => { w.uebungen.push(u); zeichneUebungen(); }, { neu: true }); } }),
   ]));
   const teil = feld({ placeholder: 'Zum Beispiel Trinkflasche', maxlength: 40, 'aria-label': 'Neues Teil für die Packliste', enterkeyhint: 'done' });
   const teilDazu = () => { if (!teil.value.trim()) { teil.focus(); return; } w.ausruestung.push(neuesTeil(teil.value.trim())); teil.value = ''; zeichnePacken(); teil.focus(); };
@@ -348,13 +347,13 @@ function workoutBlatt(app, workout, tag = wochentagVonIso(app.trainingsTag)) {
     gruppe([el('div', { class: 'zeile' }, [name])]),
     el('div', {}, [gruppenTitel('An diesen Tagen'), chips(WOCHENTAGE.map((t) => ({ wert: t, name: WOCHENTAG_KURZ[t], lang: WOCHENTAG_NAMEN[t] })), w.tage, (t) => { w.tage = t; }, { mehrfach: true, klasse: 'tagwahl' })]),
     segment(Object.entries(WORKOUT_ARTEN).map(([wert, a]) => ({ wert, name: { beweglich: 'Dehnen', verein: 'Verein' }[wert] ?? a.name })), w.art, (a) => { w.art = a; }),
-    el('div', {}, [gruppe([formzeile('Start', start), formzeile('Ende', ende), el('div', { class: 'zeile' }, [notiz])]), fehler]),
+    el('div', {}, [gruppe([...zeiten.zeilen, el('div', { class: 'zeile' }, [notiz])]), fehler]),
     el('div', {}, [gruppenTitel('Was ich mache'), uebungen]),
     el('div', {}, [gruppenTitel('Was ich brauche'), packen]),
     workout ? knopf('Training löschen', () => { zu(); app.setze(loescheWorkout(app.zustand, w.id)); app.toast(`„${w.name}“ gelöscht`); }, 'gefahr') : null,
   ], { sichern: () => {
     if (teil.value.trim()) { w.ausruestung.push(neuesTeil(teil.value.trim())); teil.value = ''; }
-    const fertig = { ...w, name: name.value.trim(), start: start.value, ende: ende.value, notiz: notiz.value.trim() };
+    const fertig = { ...w, name: name.value.trim(), ...zeiten.wert, notiz: notiz.value.trim() };
     const problem = pruefeWorkout(fertig);
     if (problem) { fehler.textContent = problem; fehler.hidden = false; fehler.scrollIntoView({ block: 'center' }); return false; }
     app.setze(speichereWorkout(app.zustand, fertig));
@@ -364,19 +363,36 @@ function workoutBlatt(app, workout, tag = wochentagVonIso(app.trainingsTag)) {
   if (!workout) setTimeout(() => name.focus(), 350);
 }
 
-function uebungBlatt(u, fertig, neu = false) {
+/** weg: loescht die Uebung wieder (nur bei vorhandenen) */
+function uebungBlatt(u, fertig, { neu = false, weg } = {}) {
   const name = feld({ value: u.name, placeholder: 'Übung', klasse: 'gross', maxlength: 40, 'aria-label': 'Übung' });
-  const saetze = feld({ klasse: 'kurz', inputmode: 'numeric', value: String(u.saetze || '') });
-  const wdh = feld({ klasse: 'kurz', inputmode: 'decimal', value: String(u.wiederholungen || '').replace('.', ',') });
-  let einheit = u.einheit;
-  sheet(neu ? 'Neue Übung' : 'Übung', () => [
+  let { saetze, wiederholungen: menge, einheit } = u;
+  const platz = el('div');
+  const baue = (schwung) => {
+    const komma = einheit === 'km';
+    const liste = komma ? null : mengenStufen(einheit, menge);
+    const text = (i) => String(liste[i]).replace('.', ',');
+    const rad = raeder([
+      { anzahl: Math.max(20, saetze) + 1, wert: saetze, name: 'Sätze', einheit: 'Sätze', beiWahl: (i) => { saetze = i; } },
+      ...(komma ? [
+        { anzahl: Math.max(50, Math.ceil(menge)) + 1, wert: Math.floor(menge), name: 'Kilometer', seite: 'rechts', breit: 0.6, beiWahl: (i) => { menge = mitZehntel(i, zehntelVon(menge)); } },
+        { anzahl: 10, wert: zehntelVon(menge), name: 'Zehntel', endlos: true, seite: 'links', trenner: ',', einheit, breit: 0.8, beiWahl: (i) => { menge = mitZehntel(Math.floor(menge), i); } },
+      ] : [{ anzahl: liste.length, wert: Math.max(0, liste.indexOf(menge)), name: 'Menge pro Satz', text, einheit, beiWahl: (i) => { menge = liste[i]; } }]),
+    ]);
+    if (!komma) menge = liste[Math.max(0, liste.indexOf(menge))];
+    platz.replaceChildren(rad);
+    if (schwung) rad.schwinge();
+  };
+  baue();
+  sheet(neu ? 'Neue Übung' : 'Übung', (zu) => [
     gruppe([el('div', { class: 'zeile' }, [name])]),
     neu ? chips(['Liegestütze', 'Kniebeugen', 'Plank', 'Klimmzüge', 'Sit-ups', 'Joggen'].map((n) => ({ wert: n, name: n })), null, (n) => { name.value = n; }) : null,
-    gruppe([formzeile('Sätze', saetze), formzeile('Menge pro Satz', wdh)]),
-    segment(EINHEITEN.map((e) => ({ wert: e, name: e })), einheit, (e) => { einheit = e; }),
+    gruppe([platz]),
+    segment(EINHEITEN.map((e) => ({ wert: e, name: e })), einheit, (e) => { if (e === einheit) return; einheit = e; menge = e === u.einheit && u.wiederholungen ? u.wiederholungen : MENGE_START[e]; baue(true); }),
+    weg ? knopf('Übung löschen', () => { zu(); weg(); }, 'gefahr') : null,
   ], { sichern: () => {
     if (!name.value.trim()) { name.focus(); return false; }
-    Object.assign(u, { name: name.value.trim(), saetze: Math.max(0, parseInt(saetze.value, 10) || 0), wiederholungen: Math.max(0, Number(wdh.value.replace(',', '.')) || 0), einheit });
+    Object.assign(u, { name: name.value.trim(), saetze, wiederholungen: menge, einheit });
     fertig();
     return true;
   } });

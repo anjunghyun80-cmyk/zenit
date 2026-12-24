@@ -236,6 +236,9 @@ export function formatiereDauer(minuten) {
 
 // Einmal anlegen und behalten: jedes Mal neu waere beim Seitenwechsel spuerbar.
 const LANG = new Intl.DateTimeFormat('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+const KURZ = new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: 'numeric', month: 'short' });
+/** "Do., 24. Dez." */
+export const formatiereDatumMittel = (iso) => KURZ.format(ausIso(iso));
 
 /** "2026-09-20" -> "Samstag, 20. September" */
 export function formatiereDatumLang(iso) {

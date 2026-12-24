@@ -1,12 +1,13 @@
 // Startpunkt: Zustand laden, Seiten zeigen, jede Sekunde nachsehen, was dran ist.
 // Gerechnet wird in js/logik/*, gezeichnet in js/ui/*.
 
-import { el, leere, id, wenigerBewegung } from './ui/dom.js';
+import { el, leere, id, amHandy, nachBild, wenigerBewegung } from './ui/dom.js';
 import { icon } from './ui/icons.js';
-import { toast, etwasOffen } from './ui/bausteine.js';
+import { toast, etwasOffen, passeFelder } from './ui/bausteine.js';
 import { belebe, zaehleHoch, starteScrollen, starteNeigen, macheGleitend } from './ui/leben.js';
 import { abgang, verwandle } from './ui/zauber.js';
 import { bespanne, faerbe, setzeTempo, starteSeide } from './ui/seide.js';
+import { ruck, fuehlbar, starteGefuehl } from './ui/gefuehl.js';
 import { farbstil, alsText, hex } from './logik/farbe.js';
 import { ladeZustand, speichereZustand, bitteUmDauerhaftenSpeicher, merke, erinnere } from './speicher.js';
 import { logischerTag } from './logik/zeit.js';
@@ -108,7 +109,8 @@ app.nimmWoche = (text, { still = false } = {}) => {
  * morph:      {aus, zu} - die Karte aus waechst zur Karte, die zu() auf der neuen Seite findet
  */
 app.zeichne = ({ morph = null, ...o } = {}) => {
-  if (morph) verwandle(morph.aus, () => zeichneJetzt({ ...o, zu: morph.zu }), morph.zu);
+  if (morph && amHandy) zeichneJetzt({ von: 'tiefe', ...o }); // am Handy springt die neue Seite auf, das bleibt fluessig
+  else if (morph) verwandle(morph.aus, () => zeichneJetzt({ ...o, zu: morph.zu }), morph.zu);
   else zeichneJetzt(o);
 };
 
@@ -120,17 +122,18 @@ function zeichneJetzt({ auftritt = false, von = null, nurKarten = false, zu = nu
   const seite = SEITEN.find((s) => s.name === app.seite);
   const knoten = seite.bau(app);
   knoten.classList.add('seite');
+  if (auftritt && !nurKarten) knoten.querySelector('.titelzeile')?.classList.remove('klein'); // faengt oben an
   if (auftritt && von && !nurKarten && !startet) abgang(inhalt.firstChild, von);
   leere(inhalt);
   inhalt.append(knoten);
-  id('kopf-titel').textContent = knoten.dataset.titel ?? seite.titel;
+  passeFelder([...knoten.querySelectorAll('.wachs')]); // sofort richtig hoch, sonst ruckt der Rest nach
   window.scrollTo(0, auftritt && !nurKarten ? 0 : oben);
+  bespanne(knoten.querySelector('.held') ?? knoten.querySelector('.jahrkarte.dieses')); // misst, deshalb vor allem, was etwas veraendert
   const ziel = zu?.();
   ziel?.closest('.auf')?.classList.remove('auf'); // sie waechst schon, da braucht sie keinen eigenen Auftritt
   // Waehrend der Startanimation wartet der Auftritt, bis der Vorhang aufgeht.
   if (auftritt && !startet) belebe(knoten, { von, ohne: nurKarten ? '.titelzeile, .streifen' : null });
   if (ziel) zaehleHoch(ziel);
-  bespanne(knoten.querySelector('.held') ?? knoten.querySelector('.jahrkarte.dieses'));
   zeichneTabs();
   sekunde();
 }
@@ -140,15 +143,20 @@ const platz = (name) => SEITEN.findIndex((s) => s.name === name);
 function zeichneTabs() {
   const leiste = id('tabs');
   if (!leiste.firstChild) {
-    leiste.append(el('i'), ...SEITEN.map((s) => el('button', { class: 'tab', type: 'button', dataset: { seite: s.name }, onclick: () => { klick(); tippeTab(s.name); } }, [icon(s.symbol, 25, 1.8), el('span', { text: s.titel })])));
-    macheGleitend(leiste, SEITEN.length, {
-      beiNah: (i) => { klick(); markiereTab(SEITEN[i].name); },
+    leiste.append(el('i'), ...SEITEN.map((s) => fuehlbar(el('button', { class: 'tab', type: 'button', dataset: { seite: s.name }, onclick: () => { klick(); tippeTab(s.name); } }, [icon(s.symbol, 25, 1.8), el('span', { text: s.titel })]))));
+    macheGleitend(leiste, leiste.firstChild, SEITEN.length, {
+      beiNah: (i) => { klick(); ruck(); markiereTab(SEITEN[i].name); },
       beiWahl: (i) => { if (i >= 0 && SEITEN[i].name !== app.seite) tippeTab(SEITEN[i].name); else zeichneTabs(); },
     });
   }
-  leiste.style.setProperty('--i', String(platz(app.seite)));
-  id('licht').style.setProperty('--ort', String(platz(app.seite) - 2));
-  markiereTab(app.seite);
+  zeigeTab(app.seite);
+}
+
+/** Schiebt die Auswahl der Leiste (und das Licht dahinter) zu dieser Seite. */
+function zeigeTab(name) {
+  id('tabs').firstChild.style.setProperty('--i', String(platz(name)));
+  id('licht').style.setProperty('--ort', String(platz(name) - 2));
+  markiereTab(name);
 }
 
 function markiereTab(name) {
@@ -165,9 +173,17 @@ function tippeTab(name) {
   void tab.offsetWidth;
   tab.classList.add('tippt');
   setTimeout(() => tab.classList.remove('tippt'), 900);
-  if (name === 'ziele' && app.seite !== 'ziele') app.zieleAnsicht = 'menue';
-  app.geheZu(name);
+  const los = () => {
+    if (name === 'ziele' && app.seite !== 'ziele') app.zieleAnsicht = 'menue';
+    app.geheZu(name);
+  };
+  if (!amHandy || name === app.seite) { los(); return; }
+  // Erst rutscht die Auswahl los, dann wird die Seite gebaut. Zaehlt nur der letzte Tipp.
+  zeigeTab(name);
+  geplant = name;
+  nachBild(() => { if (geplant === name) { geplant = null; los(); } });
 }
+let geplant = null;
 
 const heldKarte = () => document.querySelector('#inhalt .held');
 
@@ -241,7 +257,13 @@ function wendeLookAn() {
   for (const n of ['grund', 'ecken', 'ruhe']) document.documentElement.dataset[n] = look[n];
   window.zenitGroesse?.(look.groesse);
   setzeTempo({ ruhig: 0.45, lebhaft: 1.9 }[look.fluss] ?? 1);
+  passeSchrift();
   faerbeLeiste();
+}
+/** Ab Textgroesse "xxL" (iPhone-Einstellungen) ordnet das CSS Nebeneinander untereinander an. */
+function passeSchrift() {
+  const wurzel = document.documentElement;
+  wurzel.dataset.schrift = parseFloat(getComputedStyle(wurzel).fontSize) >= 21 ? 'gross' : 'normal';
 }
 app.schalterfarbe = () => erinnere('schalter') === 'farbe';
 app.setzeSchalterfarbe = (an) => { merke('schalter', an ? 'farbe' : null); document.documentElement.dataset.schalter = an ? 'farbe' : 'gruen'; };
@@ -320,6 +342,7 @@ function start() {
   app.zeichne({ auftritt: true });
   beendeStart(() => { if (woche !== null) wocheIstDa(app, woche); else if (erstesMal) willkommen(app); else if (geladen.herkunft === 'mein-tag') toast('Deine Daten aus „Mein Tag“ sind da.', 3600); });
 
+  starteGefuehl();
   starteScrollen();
   starteNeigen();
   starteSeide();
@@ -328,6 +351,7 @@ function start() {
   takt();
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
+    passeSchrift();
     app.oeffneTag(app.heute());
     if (!etwasOffen() && !tippt()) app.zeichne();
     pflegeWach(app);
@@ -344,14 +368,14 @@ function beendeStart(danach) {
   const schirm = id('start');
   if (!schirm) { danach(); return; }
   const ruhig = wenigerBewegung();
-  const rest = ruhig ? 0 : Math.max(0, 1120 - performance.now());
+  const rest = ruhig ? 0 : Math.max(0, (amHandy ? 980 : 1120) - performance.now());
   const inhalt = id('inhalt');
   setTimeout(() => {
-    // Die Sonne im Zenit blitzt auf, reisst ein Loch in den Vorhang, und die
-    // Karten fliegen aus der Tiefe herein.
+    // Das Band blitzt auf, reisst ein Loch in den Vorhang, und die Karten fliegen aus der Tiefe herein. Am Handy federt das Symbol wie unter
+    // einem Finger ein und springt dann zur App auf.
     schirm.classList.add('weg');
-    setTimeout(() => belebe(inhalt.firstChild, { von: 'tiefe' }), ruhig ? 0 : 70);
-    setTimeout(() => { schirm.remove(); danach(); setTimeout(bereiteTonVor, 600); }, ruhig ? 60 : 1050);
+    setTimeout(() => { schirm.classList.add('offen'); belebe(inhalt.firstChild, { von: 'tiefe' }); }, ruhig ? 0 : amHandy ? 230 : 70);
+    setTimeout(() => { schirm.remove(); danach(); setTimeout(bereiteTonVor, 600); }, ruhig ? 60 : amHandy ? 760 : 1050);
   }, rest);
 }
 

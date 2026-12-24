@@ -46,6 +46,18 @@ const spiele = (fn) => {
 export const tick = () => spiele((t) => { ton(1046, t, 0.09, 0.07); ton(1568, t + 0.06, 0.16, 0.06); });
 /** Ganz leiser Klick fuer Auswahlen. */
 export const klick = () => spiele((t) => ton(420, t, 0.03, 0.03, 'triangle'));
+/** Eine Raste im Drehrad: ein trockener, sehr kurzer Schlag wie bei einem feinen Uhrwerk. Einmal berechnet, dann nur noch abgespielt. */
+let raste = null;
+export const rast = () => spiele(() => {
+  if (raste?.kontext !== kontext) {
+    const r = kontext.sampleRate; const puffer = kontext.createBuffer(1, Math.ceil(r * 0.022), r); const d = puffer.getChannelData(0);
+    for (let i = 0; i < d.length; i += 1) { const t = i / r; d[i] = Math.min(1, t / 0.0004) * (Math.sin(2 * Math.PI * 2350 * t) * 0.6 * Math.exp(-t / 0.0022) + Math.sin(2 * Math.PI * 640 * t) * 0.55 * Math.exp(-t / 0.0045) + (Math.random() * 2 - 1) * 0.35 * Math.exp(-t / 0.0009)); }
+    raste = { kontext, puffer };
+  }
+  const q = kontext.createBufferSource(); const g = kontext.createGain();
+  q.buffer = raste.puffer; q.playbackRate.value = 0.97 + Math.random() * 0.06; g.gain.value = 0.16;
+  q.connect(g).connect(kontext.destination); q.start();
+});
 /** Tag komplett: ein Akkord, der sich aufbaut. */
 export const fanfare = () => spiele((t) => [523, 659, 784, 1046].forEach((f, i) => ton(f, t + i * 0.1, 0.9 - i * 0.1, 0.07)));
 

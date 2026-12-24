@@ -4,15 +4,19 @@
 //  - die Held-Karte klappt beim Rausscrollen weg, ihr Lichtschliff folgt dem Finger
 //  - Ziffern drehen sich weiter wie in einem Zaehlwerk
 //  - beim Abhaken springen Funken
+//  - die Kopfzeile bleibt oben stehen, ihr Titel schrumpft
 //  - die Tab-Leiste macht sich klein und laesst sich mit dem Finger durchfahren
 
-import { el, id, wenigerBewegung } from './dom.js';
+import { el, id, amHandy, wenigerBewegung } from './dom.js';
 
 // ---------------------------------------------------------------------------
 // Zahlen, die hochzaehlen, und Ziffern, die weiterdrehen
 // ---------------------------------------------------------------------------
 
 const zaehler = new WeakMap();
+/** Am Handy zaehlt erst los, wenn die Karte steht: Beides zugleich ruckelt. */
+const WARTE = amHandy ? 300 : 0;
+const DAUER = amHandy ? 800 : 1100;
 
 /** Zeigt eine Zahl. Kommt ihre Karte ins Bild, zaehlt sie von 0 hoch. */
 export function zahl(knoten, wert, format = (n) => String(Math.round(n))) {
@@ -28,9 +32,11 @@ export function zaehleHoch(karte) {
   for (const k of [karte, ...karte.querySelectorAll('[data-zaehlt]')]) {
     const z = zaehler.get(k);
     if (!z || !z.wert) continue;
-    const start = performance.now();
+    const start = performance.now() + WARTE;
+    if (WARTE) k.textContent = z.format(0);
     const bild = (jetzt) => {
-      const t = Math.min(1, (jetzt - start) / 1100);
+      if (jetzt < start) { requestAnimationFrame(bild); return; }
+      const t = Math.min(1, (jetzt - start) / DAUER);
       const aktuell = zaehler.get(k); // kann sich unterdessen geaendert haben
       k.textContent = aktuell.format(aktuell.wert * (1 - (1 - t) ** 4));
       if (t < 1 && k.isConnected) requestAnimationFrame(bild); else k.textContent = aktuell.format(aktuell.wert);
@@ -70,12 +76,12 @@ function walze(knoten) {
   if (wenigerBewegung() || !CSS.supports('height', '1lh')) return;
   [...knoten.children].forEach((s, i) => {
     if (s.classList.contains('walzt') || !/^\d$/.test(s.textContent)) return;
-    const ziffer = Number(s.textContent); const n = 10 + i * 3;
+    const ziffer = Number(s.textContent); const n = amHandy ? 6 + i * 2 : 10 + i * 3;
     const w = el('i', { class: 'walze' }, Array.from({ length: n }, (_, k) => el('b', { text: String((((ziffer - k) % 10) + 10) % 10) })));
     s.classList.add('walzt');
     s.append(w);
     const fertig = () => { w.remove(); s.classList.remove('walzt'); };
-    w.animate([{ transform: `translateY(${(-100 * (n - 1)) / n}%)` }, { transform: 'none' }], { duration: 1000 + i * 150, easing: 'cubic-bezier(.1,.85,.2,1)' }).finished.then(fertig, fertig);
+    w.animate([{ transform: `translateY(${(-100 * (n - 1)) / n}%)` }, { transform: 'none' }], { duration: amHandy ? 760 + i * 90 : 1000 + i * 150, easing: 'cubic-bezier(.1,.85,.2,1)' }).finished.then(fertig, fertig);
   });
 }
 
@@ -86,7 +92,11 @@ function walze(knoten) {
 let beobachter = null;
 
 /** Von wo die Karten kommen. Beim Seitenwechsel drehen sie sich herein, beim Start aus der Tiefe. */
-const HERKUNFT = {
+const HERKUNFT = amHandy ? {
+  rechts: { '--vx': '54px', '--vy': '0px' },
+  links: { '--vx': '-54px', '--vy': '0px' },
+  tiefe: { '--vy': '34px', '--vs': '.86' },
+} : {
   rechts: { '--vx': '150px', '--vy': '0px', '--vz': '-240px', '--vr': '0deg', '--vd': '48deg' },
   links: { '--vx': '-150px', '--vy': '0px', '--vz': '-240px', '--vr': '0deg', '--vd': '-48deg' },
   tiefe: { '--vy': '150px', '--vz': '-640px', '--vr': '-44deg' },
@@ -109,7 +119,7 @@ export function belebe(seite, { von = null, ohne = null } = {}) {
           k.classList.add('da');
           zaehleHoch(k);
           setTimeout(() => k.classList.remove('kommt', 'da'), 1900);
-        }, i * 55);
+        }, i * (amHandy ? 34 : 55));
       });
   }, { rootMargin: '0px 60px -4% 60px' });
   lasseKommen(seite, von, ohne);
@@ -148,6 +158,9 @@ export function funken(ziel) {
 
 const abstandOben = (k) => { let y = 0; for (let n = k; n; n = n.offsetParent) y += n.offsetTop; return y; };
 
+/** Ab hier klebt die Kopfzeile oben: der Titel wird klein, darunter laeuft der Inhalt weich aus. */
+export const istUnten = () => window.scrollY > 20;
+
 export function starteScrollen() {
   let wartet = false; let vorher = 0;
   // Nur schreiben, was sich aendert: sonst rechnet das Handy bei jedem Bild die ganze Karte neu.
@@ -161,7 +174,7 @@ export function starteScrollen() {
     const ruhig = wenigerBewegung();
     const karten = ruhig ? [] : [...document.querySelectorAll('#inhalt .held')].map((k) => [k, (y - abstandOben(k) + 60) / k.offsetHeight]);
 
-    id('kopf').classList.toggle('da', y > 62);
+    document.querySelector('#inhalt .titelzeile')?.classList.toggle('klein', istUnten());
     const tabs = id('tabs');
     if (y < 50 || y < vorher - 5 || unten) tabs.classList.remove('klein');
     else if (y > vorher + 5) tabs.classList.add('klein');
@@ -169,7 +182,7 @@ export function starteScrollen() {
     if (ruhig) return;
     setze(id('licht'), '--tiefe', Math.min(1, y / 700).toFixed(2));
     for (const [k, raus] of karten) {
-      setze(k, '--raus', Math.min(1, Math.max(0, raus)).toFixed(3));
+      setze(k, '--raus', Math.min(1, Math.max(0, raus)).toFixed(amHandy ? 2 : 3));
       // Ueber den Anfang hinaus gezogen (iPhone): die Karte dehnt sich mit.
       setze(k, '--zug', (Math.min(140, Math.max(0, -roh)) / 1600).toFixed(4));
     }
@@ -208,35 +221,47 @@ export function starteNeigen() {
 // ---------------------------------------------------------------------------
 
 /**
+ * Die Auswahl klebt am Finger. Bewegt wird nur sie selbst, nicht die ganze Leiste.
  * @param {HTMLElement} leiste
+ * @param {HTMLElement} wahl  die gleitende Flaeche, ihr Platz steht in --i
  * @param {number} anzahl
  * @param {{beiNah:(i:number)=>void, beiWahl:(i:number)=>void}} o
  */
-export function macheGleitend(leiste, anzahl, { beiNah, beiWahl }) {
-  let zug = null;
+export function macheGleitend(leiste, wahl, anzahl, { beiNah, beiWahl }) {
+  let zug = null; let gezogen = -1000;
   const platz = (e) => {
-    const r = leiste.getBoundingClientRect();
+    const { r } = zug;
     const anteil = r.width > r.height ? (e.clientX - r.left - 4) / (r.width - 8) : (e.clientY - r.top - 4) / (r.height - 8);
     return Math.min(anzahl - 1, Math.max(0, anteil * anzahl - 0.5));
   };
-  leiste.addEventListener('pointerdown', (e) => { zug = { x: e.clientX, y: e.clientY, an: false, nah: -1 }; });
+  leiste.addEventListener('pointerdown', (e) => {
+    const r = leiste.getBoundingClientRect(); // einmal messen reicht, waehrend des Wischens steht die Leiste still
+    const jetzt = Number(wahl.style.getPropertyValue('--i')) || 0;
+    zug = { r, x: e.clientX, y: e.clientY, an: false, nah: Math.round(jetzt), versatz: 0, jetzt };
+  });
   leiste.addEventListener('pointermove', (e) => {
     if (!zug) return;
     if (!zug.an) {
-      if (Math.hypot(e.clientX - zug.x, e.clientY - zug.y) < 10) return;
+      if (Math.hypot(e.clientX - zug.x, e.clientY - zug.y) < 6) return;
       zug.an = true;
       leiste.setPointerCapture(e.pointerId);
       leiste.classList.add('zieht');
+      // Startet der Finger auf der Auswahl, bleibt sie genau unter ihm. Sonst gleitet sie zu ihm.
+      const unterschied = zug.jetzt - platz(e);
+      zug.versatz = Math.abs(unterschied) < 0.6 ? unterschied : 0;
     }
-    const i = platz(e);
-    leiste.style.setProperty('--i', i.toFixed(3));
+    const i = Math.min(anzahl - 1, Math.max(0, platz(e) + zug.versatz));
+    wahl.style.setProperty('--i', i.toFixed(3));
     if (Math.round(i) !== zug.nah) { zug.nah = Math.round(i); beiNah(zug.nah); }
   });
   const ende = (e) => {
     const war = zug; zug = null;
     if (!war?.an) return;
+    gezogen = e.timeStamp;
     leiste.classList.remove('zieht');
     beiWahl(e.type === 'pointerup' ? war.nah : -1);
   };
   for (const art of ['pointerup', 'pointercancel']) leiste.addEventListener(art, ende);
+  // Nach dem Wischen darf das Loslassen nicht auch noch als Antippen zaehlen.
+  leiste.addEventListener('click', (e) => { if (e.timeStamp - gezogen < 400) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 }

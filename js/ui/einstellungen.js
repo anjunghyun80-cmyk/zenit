@@ -62,7 +62,7 @@ export function oeffneEinstellungen(app) {
     el('div', {}, [gruppe([
       zeile({ symbol: 'hoch', titel: 'Backup sichern', onclick: async () => { const wie = await gibDateiHeraus(backupDateiname(app.jetzt()), 'application/json', erzeugeBackup(app.zustand, app.jetzt()), 'Zenit Backup'); if (wie === 'geladen') app.toast('Backup gespeichert'); } }),
       zeile({ symbol: 'runter', titel: 'Backup laden', onclick: () => frage('Backup laden?', 'Alles, was gerade in Zenit steht, wird ersetzt.', [{ text: 'Datei auswählen', klasse: '', fn: async () => { if (await backupLaden(app)) { zu(); alleZu(); } } }, { text: 'Abbrechen' }]) }),
-      zeile({ symbol: 'liste', titel: 'Kopierte Woche einfügen', onclick: () => fuegeWocheEin(app) }),
+      zeile({ symbol: 'liste', titel: 'Meine Woche einfügen', onclick: () => fuegeWocheEin(app) }),
     ]), fuss('Alles liegt nur auf diesem Gerät. Mach ab und zu ein Backup.')]),
     gruppe([zeile({ symbol: 'korb', titel: 'Alles löschen', klasse: 'rot', onclick: () => frage('Wirklich alles löschen?', 'Plan, Ziele, Training und Kalender sind dann weg. Das lässt sich nicht rückgängig machen.', [{ text: 'Alles löschen', klasse: 'gefahr', fn: () => { zu(); alleZu(); app.uebernimm(leererZustand()); app.toast('Alles gelöscht'); } }, { text: 'Behalten' }]) })]),
   ]);
@@ -87,8 +87,8 @@ export function oeffneEinstellungen(app) {
 export function willkommen(app) {
   sheet('Willkommen bei Zenit', (zu) => [
     el('div', { style: { textAlign: 'center', padding: '6px 10px 0' } }, [
-      el('img', { src: 'icons/icon-192.png', alt: '', width: '96', height: '96', style: { borderRadius: '23px' } }),
-      el('h2', { style: { font: '700 30px/1.1 var(--schrift-gross)', letterSpacing: '-.03em', margin: '18px 0 8px' } }, ['Dein Tag. ', el('span', { class: 'leise', text: 'Dein Jahr. Dein Training.' })]),
+      el('img', { src: 'icons/zenit-192.png', alt: '', width: '96', height: '96', style: { borderRadius: '23px' } }),
+      el('h2', { class: 'gruss' }, ['Dein Tag. ', el('span', { class: 'leise', text: 'Dein Jahr. Dein Training.' })]),
       el('p', { class: 'leise', text: 'Alles an einem Ort, nur für dich und nur auf diesem Gerät.' }),
     ]),
     gruppe([

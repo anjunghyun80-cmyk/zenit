@@ -4,8 +4,8 @@
 //  - farbwelle: eine neue Farbe breitet sich vom Finger aus ueber den Bildschirm aus
 //  - energie:   beim Abhaken fliegt eine Lichtkugel zum Fortschritt und schlaegt dort ein
 
-import { el, id, wenigerBewegung } from './dom.js';
-import { tropfe, hinterlasse } from './seide.js';
+import { el, id, amHandy, wenigerBewegung } from './dom.js';
+import { tropfe, hinterlasse, ruhe } from './seide.js';
 
 const WEICH = 'cubic-bezier(.32,.72,0,1)';
 
@@ -15,7 +15,7 @@ const WEICH = 'cubic-bezier(.32,.72,0,1)';
 
 /**
  * @param {HTMLElement} alt  die Seite, die geht (noch im Dokument)
- * @param {'rechts'|'links'} von  Richtung, aus der die neue kommt
+ * @param {'rechts'|'links'|'tiefe'} von  Richtung, aus der die neue kommt
  */
 export function abgang(alt, von) {
   document.querySelector('.abgang')?.remove();
@@ -23,9 +23,18 @@ export function abgang(alt, von) {
   hinterlasse();
   const y = window.scrollY;
   // Was gar nicht zu sehen ist, muss auch nicht mitfliegen.
-  for (const k of alt.querySelectorAll('.auf')) {
-    const r = k.getBoundingClientRect();
-    if (r.bottom < 0 || r.top > innerHeight) k.style.visibility = 'hidden';
+  const karten = [...alt.querySelectorAll('.auf')].map((k) => [k, k.getBoundingClientRect()]);
+  for (const [k, r] of karten) if (r.bottom < 0 || r.top > innerHeight) k.style.visibility = 'hidden';
+  if (amHandy) {
+    // Nur der sichtbare Ausschnitt gleitet weg, und zwar kurz. So muss das Handy nicht die ganze lange Seite bewegen.
+    const ausschnitt = el('div', { class: 'ausschnitt' }, [el('div', { class: 'inhalt', style: { position: 'absolute', inset: `${-y}px 0 auto` } }, [alt])]);
+    const buehne = el('div', { class: 'abgang', 'aria-hidden': 'true', inert: true }, [ausschnitt]);
+    document.body.append(buehne);
+    ruhe(420);
+    const wohin = { rechts: 'translate3d(-15%,0,0)', links: 'translate3d(15%,0,0)' }[von] ?? 'translate3d(0,0,0) scale(.95)';
+    const weg = () => buehne.remove();
+    ausschnitt.animate([{ transform: 'translate3d(0,0,0)', opacity: 1 }, { transform: wohin, opacity: 0 }], { duration: 230, easing: 'cubic-bezier(.35,0,.7,1)', fill: 'forwards' }).finished.then(weg, weg);
+    return;
   }
   const flug = el('div', { class: 'inhalt', style: { position: 'absolute', inset: `${-y}px 0 auto`, transformOrigin: `50% ${y + innerHeight * 0.42}px` } }, [alt]);
   const buehne = el('div', { class: 'abgang', 'aria-hidden': 'true', inert: true }, [flug]);

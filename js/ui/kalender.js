@@ -3,8 +3,9 @@
 
 import { el } from './dom.js';
 import { abschnitt, gruppe, zeile, rund, pille, sheet, feld, formzeile, chips, schalter, knopf, beiWischen, wischbar, gruppenTitel, segment, titelzeile } from './bausteine.js';
+import { radzeile, uhrzeitrad, datumsrad } from './rad.js';
 import { TERMIN_SYMBOLE } from './symbole.js';
-import { zuIso, ausIso, tagVerschieben, tageDazwischen, formatiereDatumLang } from '../logik/zeit.js';
+import { zuIso, ausIso, tagVerschieben, tageDazwischen, formatiereDatumLang, formatiereDatumMittel } from '../logik/zeit.js';
 import { feiertageAm, ferienAm, naechsteFeiertage } from '../logik/feiertage.js';
 import { TERMIN_ARTEN, neuerTermin, pruefeTermin, speichereTermin, loescheTermin, termineAm, kommendeTermine, alleTermine } from '../logik/termine.js';
 
@@ -14,6 +15,11 @@ export function seiteKalender(app) {
   app.kalenderAnsicht ??= 'monat';
   return app.kalenderAnsicht === 'jahr' ? jahresansicht(app) : monatsansicht(app);
 }
+
+const DATUM_LANG = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
+
+/** Woher ein Feiertag kommt. Heiligabend und Silvester sind keine gesetzlichen, da steht nichts. */
+export const landName = (f) => (f.land === 'kr' ? 'Korea' : f.gesetzlich === false ? '' : 'NRW');
 
 const optionen = (app) => ({ de: app.zustand.einstellungen.feiertageDE, kr: app.zustand.einstellungen.feiertageKR });
 
@@ -81,7 +87,7 @@ function baueRaster(app, jahr, monat, waehle, richtung) {
     const feste = feiertageAm(iso, optionen(app));
     const ferien = ferienAm(iso);
     const termine = termineAm(app.zustand, iso);
-    const klassen = ['kt', anderer ? 'anderer' : '', i % 7 > 4 ? 'we' : '', feste.some((f) => f.land === 'de') ? 'de' : '', iso === heute ? 'heute' : '',
+    const klassen = ['kt', anderer ? 'anderer' : '', i % 7 > 4 ? 'we' : '', feste.some((f) => f.land === 'de' && f.gesetzlich !== false) ? 'de' : '', iso === heute ? 'heute' : '',
       ferien ? 'ferien' : '', ferien && (iso === ferien.von || i % 7 === 0) ? 'fa' : '', ferien && (iso === ferien.bis || i % 7 === 6) ? 'fe' : ''];
     const marken = [...feste.map((f) => f.land), ...termine.map(() => 'ich')].slice(0, 4);
     raster.append(el('button', {
@@ -98,7 +104,7 @@ function tagesdetail(app, neuZeichnen) {
   const zeilen = [];
   const ferien = ferienAm(iso);
   for (const f of feiertageAm(iso, optionen(app))) {
-    zeilen.push(zeile({ symbol: 'stern', titel: f.name, wert: f.land === 'de' ? 'NRW' : 'Korea' }));
+    zeilen.push(zeile({ symbol: 'stern', titel: f.name, wert: landName(f) }));
   }
   if (ferien) zeilen.push(zeile({ symbol: 'frei', titel: ferien.name, wert: `bis ${ausIso(ferien.bis).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })}` }));
   for (const t of termineAm(app.zustand, iso)) {
@@ -125,8 +131,8 @@ function demnaechst(app) {
   const alle = [...eigene, ...feste].sort((a, b) => a.tage - b.tage).slice(0, 5);
   if (!alle.length) return null;
   return abschnitt('Demnächst', gruppe(alle.map((k) => el('button', { class: 'zeile', type: 'button', onclick: () => { app.kalenderTag = k.iso; app.zeichne(); window.scrollTo({ top: 0, behavior: 'smooth' }); } }, [
-    el('span', { class: 'countdown' }, k.tage === 0 ? [el('b', { style: { fontSize: '17px' }, text: 'Heute' })] : [el('b', { text: String(k.tage) }), el('span', { text: k.tage === 1 ? 'Tag' : 'Tage' })]),
-    el('span', { class: 'zeile-text' }, [el('b', { text: k.titel }), el('span', { text: `${ausIso(k.iso).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' })}${k.unter}` })]),
+    el('span', { class: 'countdown' }, k.tage === 0 ? [el('b', { class: 'wort', text: 'Heute' })] : [el('b', { text: String(k.tage) }), el('span', { text: k.tage === 1 ? 'Tag' : 'Tage' })]),
+    el('span', { class: 'zeile-text' }, [el('b', { text: k.titel }), el('span', { text: `${formatiereDatumMittel(k.iso)}${k.unter}` })]),
   ]))));
 }
 
@@ -146,7 +152,7 @@ function jahresansicht(app) {
     for (let t = 1; t <= tage; t += 1) {
       const iso = `${jahr}-${String(m + 1).padStart(2, '0')}-${String(t).padStart(2, '0')}`;
       const f = feiertageAm(iso, optionen(app));
-      const klasse = iso === heute ? 'heute' : eigene.has(iso) ? 'eigen' : f.some((x) => x.land === 'de') ? 'de' : f.length ? 'kr' : '';
+      const klasse = iso === heute ? 'heute' : eigene.has(iso) ? 'eigen' : f.some((x) => x.land === 'de' && x.gesetzlich !== false) ? 'de' : f.some((x) => x.land === 'kr') ? 'kr' : '';
       felder.push(el('span', { class: klasse, text: String(t) }));
     }
     const dieser = heute.startsWith(`${jahr}-${String(m + 1).padStart(2, '0')}`);
@@ -171,8 +177,10 @@ function terminBlatt(app, termin, iso) {
   const t = termin ? { ...termin } : neuerTermin({ datum: iso, art: 'geburtstag', jaehrlich: true });
   let jaehrlichSelbst = Boolean(termin);
   const titel = feld({ value: t.titel, placeholder: 'Was ist an dem Tag?', klasse: 'gross', maxlength: 60, 'aria-label': 'Titel' });
-  const datum = feld({ type: 'date', value: t.datum });
-  const uhrzeit = feld({ type: 'time', value: t.uhrzeit });
+  const datum = radzeile('Datum', { text: () => DATUM_LANG.format(ausIso(t.datum)), bau: () => datumsrad({ wert: t.datum, beiWahl: (d) => { t.datum = d; datum.frische(); } }) });
+  // Die Uhrzeit ist freiwillig: erst beim Aufklappen steht eine da, und sie laesst sich wieder wegnehmen.
+  const uhrzeit = radzeile('Uhrzeit', { text: () => t.uhrzeit || 'Keine', beiAuf: () => { t.uhrzeit ||= '12:00'; }, bau: () => uhrzeitrad({ wert: t.uhrzeit, beiWahl: (u) => { t.uhrzeit = u; uhrzeit.frische(); } }),
+    unten: el('div', { class: 'radfuss' }, [pille('Keine Uhrzeit', () => { t.uhrzeit = ''; uhrzeit.frische(); uhrzeit.klappe(false); })]) });
   const notiz = feld({ value: t.notiz, placeholder: 'Notiz', maxlength: 140, 'aria-label': 'Notiz' });
   const jaehrlich = schalter({ an: t.jaehrlich, name: 'Jedes Jahr', beiWechsel: (an) => { t.jaehrlich = an; jaehrlichSelbst = true; } });
   const fehler = el('p', { class: 'fehler', role: 'alert', hidden: true });
@@ -183,11 +191,11 @@ function terminBlatt(app, termin, iso) {
       t.art = w;
       if (!jaehrlichSelbst) { t.jaehrlich = Boolean(TERMIN_ARTEN[w].jaehrlich); jaehrlich.setze(t.jaehrlich); }
     })]),
-    el('div', {}, [gruppe([formzeile('Datum', datum), formzeile('Uhrzeit', uhrzeit), formzeile('Jedes Jahr', jaehrlich), el('div', { class: 'zeile' }, [notiz])]), fehler]),
+    el('div', {}, [gruppe([datum, uhrzeit, formzeile('Jedes Jahr', jaehrlich), el('div', { class: 'zeile' }, [notiz])]), fehler]),
     termin ? knopf('Markierung löschen', () => { zu(); app.setze(loescheTermin(app.zustand, t.id)); app.toast('Gelöscht'); }, 'gefahr') : null,
   ], {
     sichern: () => {
-      const fertig = { ...t, titel: titel.value.trim(), datum: datum.value, uhrzeit: uhrzeit.value, notiz: notiz.value.trim() };
+      const fertig = { ...t, titel: titel.value.trim(), notiz: notiz.value.trim() };
       const problem = pruefeTermin(fertig);
       if (problem) { fehler.textContent = problem; fehler.hidden = false; return false; }
       app.setze(speichereTermin(app.zustand, fertig));
