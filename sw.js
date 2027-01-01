@@ -3,7 +3,7 @@
 // der Cache. Eine neue Fassung der App bekommt eine neue Versionsnummer - dann
 // laedt das iPhone alles im Hintergrund frisch und die App startet einmal neu.
 
-const VERSION = 'zenit-12';
+const VERSION = 'zenit-13';
 
 const DATEIEN = [
   './', './index.html', './manifest.webmanifest', './css/zenit.css',

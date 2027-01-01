@@ -21,7 +21,12 @@ export function bereiteTonVor() {
   try { if (Klasse) kontext ??= new Klasse(); } catch { /* dann eben beim naechsten Tippen */ }
 }
 
+/** Waehrend das Mikrofon lauscht, schweigt die App und fasst den Ton nicht an: Safari nimmt ihr sonst das Mikrofon weg. */
+let lauscht = false;
+export const horche = (an) => { lauscht = an; };
+
 export function freischalten() {
+  if (lauscht) return;
   bereiteTonVor();
   if (!kontext) return;
   // Nach einem Anruf oder langer Pause laesst sich der alte Ton manchmal nicht mehr wecken: dann neu anfangen.
@@ -138,7 +143,7 @@ const KLANG = {
 export const KLANGNAMEN = Object.keys(KLANG);
 
 const spiele = (fn) => {
-  if (!erlaubt() || !tonBereit()) return;
+  if (lauscht || !erlaubt() || !tonBereit()) return;
   try { fn(kontext.currentTime + 0.005); } catch { /* kein Ton ist kein Drama */ }
 };
 

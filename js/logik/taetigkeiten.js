@@ -10,7 +10,7 @@ import { blockStart, blockEnde, zuRohText, wochentagVonIso } from './zeit.js';
 /** [Woran man es erkennt, Kategorie, Minuten, fruehestens, spaetestens zu Ende, abhakbar, nur dann]. Der erste Treffer zaehlt.
  *  nur dann: geht wirklich nur zu dieser Tageszeit (Kino), dann rueckt eher etwas anderes zur Seite. */
 const ARTEN = [
-  [/frühstück/i, 'essen', 20, 360, 720, true], [/mittag(?:essen)?|lunch/i, 'essen', 30, 690, 900, true], [/abendessen|abendbrot|dinner/i, 'essen', 40, 1050, 1230, true], [/restaurant|brunch|essen gehen|eis ?essen|café|cafe/i, 'essen', 90, 690, 1290, false, true], [/kochen|backen/i, 'essen', 60, 660, 1230, true], [/(?<!\p{L})essen(?!\p{L})/iu, 'essen', 60, 690, 1260, false, true],
+  [/frühstück/i, 'essen', 20, 360, 720, true, true], [/mittag(?:essen)?|lunch/i, 'essen', 30, 690, 900, true], [/abendessen|abendbrot|dinner/i, 'essen', 40, 1050, 1230, true, true], [/restaurant|brunch|essen gehen|eis ?essen|café|cafe/i, 'essen', 90, 690, 1290, false, true], [/kochen|backen/i, 'essen', 60, 660, 1230, true], [/(?<!\p{L})essen(?!\p{L})/iu, 'essen', 60, 690, 1260, false, true],
   [/kino|konzert|theater|party|feier|disco/i, 'frei', 150, 960, 1350, false, true], [/film|serie|netflix|fernseh|youtube/i, 'frei', 120, 1080, 1350, false, true],
   [/hausaufgabe|hausi|lernen|mathe|deutsch|englisch|latein|französisch|physik|chemie|bio(?:logie)?|geschichte|vokabel|referat|präsentation|schulaufgabe|klassenarbeit|klausur/i, 'schule', 60, 540, 1200, true], [/lesen|buch/i, 'schule', 30, 540, 1290, true],
   [/schwimm|freibad|hallenbad/i, 'sport', 90, 600, 1200, true], [/fu(?:ß|ss)ball|basketball|handball|volleyball|tennis|tischtennis|federball|klettern|bouldern|skaten|ski|eislauf/i, 'sport', 90, 600, 1230, true], [/jogg|laufen|lauftraining|rennen/i, 'sport', 40, 480, 1230, true],
@@ -92,7 +92,13 @@ export function aendereWoche(zustand, heute, tag, fn) {
 }
 
 /** Ein neuer Block; was dort steht, macht Platz. */
-export const setzeEin = (bloecke, block) => ohneLeereWege(bloecke, [...schaffePlatz(bloecke.filter((b) => b.id !== block.id), block), block]);
+export const setzeEin = (bloecke, block) => ohneLeereWege(bloecke, ohneStummel(bloecke, [...schaffePlatz(bloecke.filter((b) => b.id !== block.id), block), block]));
+
+/** Bleibt von Kurs oder Sport weniger als die Haelfte uebrig, faellt er ganz aus. */
+function ohneStummel(vorher, nachher) {
+  const lang = new Map(vorher.filter((b) => ['kurs', 'sport'].includes(b.kategorie)).map((b) => [b.id, blockEnde(b) - blockStart(b)]));
+  return nachher.filter((b) => { const ganz = lang.get(b.id) ?? lang.get(b.id.replace(/-2+$/, '')); return !ganz || blockEnde(b) - blockStart(b) >= ganz / 2; });
+}
 
 /** Faellt ein Kurs weg, braucht es auch Hin- und Rueckweg nicht mehr. */
 export function ohneLeereWege(vorher, nachher) {
@@ -139,6 +145,16 @@ export function insBettUm(bloecke, um) {
   return sortiereBloecke(setzeEin(rest, { ...schlaf, start: zuRohText(um), ende: '29:00' }));
 }
 
+/** Etwas geht bis in die Bettzeit: Dann rueckt das Zubettgehen nach hinten, statt wegzufallen. @returns {{bloecke:Array, schlafen:number|null}} */
+export function setzeAbendsEin(bloecke, block) {
+  const [s, e] = [blockStart(block), blockEnde(block)];
+  const schlaf = bloecke.find((b) => istSchlaf(b) && blockStart(b) >= 1140); const fertig = bloecke.find((b) => /bett/i.test(b.titel) && blockStart(b) >= 1140 && !istSchlaf(b));
+  const ab = Math.min(...[schlaf, fertig].filter(Boolean).map(blockStart));
+  if (!schlaf || block.kategorie === 'schlaf' || s < 1020 || s >= 1500 || e <= ab || e > 1560) return { bloecke: setzeEin(bloecke, block), schlafen: null };
+  const um = Math.max(blockStart(schlaf), e + (fertig ? blockEnde(fertig) - blockStart(fertig) : 0));
+  return { bloecke: sortiereBloecke(setzeEin(insBettUm(bloecke, um), block)), schlafen: um > blockStart(schlaf) ? um : null };
+}
+
 /** Ein Ferientag aus dem normalen Tag: ohne Schule, spaeter aufstehen, frueher Mittag, eine Stunde laenger wach. */
 export function ferienTag(zustand, iso, { wecken = 540 } = {}) {
   const ohne = wechsleSchule(zustand, iso, false);
@@ -151,6 +167,9 @@ export function ferienTag(zustand, iso, { wecken = 540 } = {}) {
     return schlaf && blockStart(schlaf) <= 1290 ? insBettUm(tag, blockStart(schlaf) + 60) : tag;
   });
 }
+
+/** Raeumt nur einen Teil des Tages frei. Essen bleibt. */
+export const raeumeZeit = (bloecke, von, bis) => bloecke.filter((b) => blockStart(b) < von || blockStart(b) >= bis || ['essen', 'schlaf'].includes(b.kategorie));
 
 /** Raeumt den Tag fuer etwas anderes frei: Essen, Bad und Schlafen bleiben. ab: erst ab dieser Minute. */
 export const raeumeFrei = (bloecke, ab = 0) => bloecke.filter((b) => blockStart(b) < ab || ['essen', 'schlaf'].includes(b.kategorie) || istBettzeit(b) || (b.kategorie === 'routine' && blockStart(b) < 780));

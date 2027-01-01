@@ -6,8 +6,8 @@
 //   effekte:  was nicht im Zustand steht (Timer, Farbe, Seite wechseln), macht assistent.js in js/ui
 //   auswahl:  Knoepfe zum Weitermachen [{text, befehl}]
 
-import { Satz, W, glaette, nimmTage, nimmUhr, nimmDauer, nimmTageszeit, nimmVerschiebung, tagText, wannText, uhrText, finde, naehe, titelAus } from './sprache.js';
-import { taetigkeit, istAbends, findePlatz, aendereTag, aendereWoche, setzeEin, baueBlock, ohneLeereWege, schlafeBis, insBettUm, ferienTag, raeumeFrei } from './taetigkeiten.js';
+import { Satz, W, glaette, ohneFloskeln, korrigiere, nimmTage, nimmUhr, nimmDauer, nimmTageszeit, nimmVerschiebung, tagText, wannText, uhrText, finde, naehe, titelAus } from './sprache.js';
+import { taetigkeit, istAbends, findePlatz, aendereTag, aendereWoche, setzeEin, setzeAbendsEin, baueBlock, ohneLeereWege, schlafeBis, insBettUm, ferienTag, raeumeFrei, raeumeZeit } from './taetigkeiten.js';
 import { blockStart, blockEnde, zuRohText, zuMinuten, tagVerschieben, wochentagVonIso, tageDazwischen, formatiereDauer, findeJetztUndNaechstes, spanne } from './zeit.js';
 import { holeTagesplan } from './snapshot.js';
 import { wechsleSchule, istSchultag } from './freieTage.js';
@@ -82,7 +82,7 @@ function aussehen(s, c) {
 
   const farbe = s.hat('\\p{L}*farbe\\p{L}*|färb\\p{L}*|umfärben');
   const m = new RegExp(`(?<![\\p{L}])${FARBMUSTER}(?![\\p{L}])`, 'iu').exec(s.t);
-  if (m && (farbe || s.hat(`(?:mach|ändere?|stell|wechsel)\\p{L}* (?:mir |bitte |mal )*(?:die |den |das )?${app}`) || s.t.trim().split(' ').length <= 2)) {
+  if (m && (farbe || s.hat('app|zenit|design|oberfläche|knöpfe|hintergrund') || s.hat(`(?:mach|ändere?|stell|wechsel)\\p{L}* (?:mir |bitte |mal )*(?:die |den |das )?${app}`) || s.t.trim().split(' ').length <= 2)) {
     const id = FARBWORT[m[1].toLowerCase()]; const f = FARBEN.find((x) => x.id === id);
     return fertig(c, schritt('farbe', `Farbe: ${f.name}`), { farbe: { id } });
   }
@@ -124,7 +124,16 @@ function fragen(s, c) {
     const art = t.hat('jahr') ? 'jahr' : t.hat('monat') ? 'monat' : 'woche'; const km = kilometerVerlauf(c.zustand, c.heute, art).reduce((x, y) => x + y.km, 0);
     return fertig(c, schritt('laufen', `${{ jahr: 'Dieses Jahr', monat: 'Diesen Monat', woche: 'Diese Woche' }[art]} bist du ${zahlText(km)} km gelaufen.`));
   }
-  if (t.hat('jetzt|gerade|als nächstes|nächste[sr]?|noch')) {
+  if (t.hat('wie spät|wie viel uhr|uhrzeit')) return fertig(c, schritt('punkt', `Es ist ${uhrText(c.minute)} Uhr.`));
+  if (t.hat('welcher tag|welches datum|der wievielte')) return fertig(c, schritt('kalender', `Heute ist ${tagText(c.heute, '').replace('am ', '')}.`));
+  const danach = /(?:nach|vor) (?:de[mr] |meine[mr] )?(.+)/iu.exec(t.t);
+  if (danach && t.hat('was')) {
+    const plan = holeTagesplan(c.zustand, nimmTage(new Satz(t.t), c.heute)?.tage[0] ?? c.heute); const b = finde(plan, danach[1], auchSo)?.eintrag; const vor = / vor /i.test(t.t);
+    const n = b && (vor ? plan.filter((x) => blockEnde(x) <= blockStart(b)).at(-1) : plan.find((x) => blockStart(x) >= blockEnde(b)));
+    if (n) return fertig(c, schritt('punkt', `${vor ? 'Vor' : 'Nach'} ${b.titel} kommt ${n.titel}.`, { zeilen: [planZeile(n)] }));
+  }
+  if (t.hat('wann') && t.hat('bett|schlafen')) { const iso = nimmTage(new Satz(t.t), c.heute)?.tage[0] ?? c.heute; const b = holeTagesplan(c.zustand, iso).filter((x) => x.kategorie === 'schlaf').at(-1); if (b) return fertig(c, schritt('mond', `${gross(tagText(iso, c.heute))} um ${uhrText(blockStart(b))} Uhr.`)); }
+  if (t.hat('jetzt|gerade|als nächstes|nächste[sr]?') || (t.hat('wie lange') && t.hat('noch'))) {
     const { aktuell, naechster } = findeJetztUndNaechstes((iso) => holeTagesplan(c.zustand, iso), c.jetzt);
     if (aktuell || naechster) return fertig(c, schritt('punkt', aktuell ? `Gerade ist ${aktuell.titel} dran.` : 'Gerade ist frei.', { zeilen: [aktuell, naechster].filter(Boolean).map(planZeile) }));
   }
@@ -156,7 +165,7 @@ function hilfe(c) {
 
 function ferienplan(s, c) {
   if (/^ (?:was|wann|wie|wo|welche\p{L}*|sind|haben)(?![\p{L}])/iu.test(s.t)) return null;
-  if (!s.hat('ferien\\p{L}*') || !s.hat('\\p{L}*plan|\\p{L}*pla?ne|pass\\p{L}*|anpass\\p{L}*|umstell\\p{L}*|mach\\p{L}*|änder\\p{L}*|stell\\p{L}*|tag(?:e|esablauf)?|ablauf') || s.hat('kalender|trag\\p{L}*|timer|wann')) return null;
+  if (!s.hat('ferien\\p{L}*') || !s.hat('\\p{L}*plan|\\p{L}*pla?ne|pass\\p{L}*|anpass\\p{L}*|umstell\\p{L}*|mach\\p{L}*|änder\\p{L}*|stell\\p{L}*|ferientage?|ablauf') || s.hat('kalender|trag\\p{L}*|timer|wann')) return null;
   const nurHeute = s.hat('nur heute|heute nur|nur für heute'); const genannt = s.hat('heute|morgen') && !s.hat('ganze\\p{L}*|restliche\\p{L}*|alle|für die ferien|in den ferien|die ferien');
   const wecken = weckzeit(new Satz(s.t)) ?? 540;
   const t = new Satz(s.t.replace(/ferien(?:tags?|ablaufs?)?plan\p{L}*/giu, ' ')); const tage = nimmTage(t, c.heute);
@@ -196,7 +205,7 @@ function schlafen(s, c) {
     let z = c.zustand; for (const iso of tage) z = aendereTag(z, iso, fn);
     return fertig({ ...c, zustand: z }, schritt('mond', `${gross(wannText({ tage }, c.heute))}: ${text}`, { zeig: { tag: tage[0] } }));
   };
-  if (auf && !(bett && !s.hat('bis|ausschlafen|auf'))) { const um = weckzeit(new Satz(s.t)) ?? 540; return tun((b) => schlafeBis(b, um), `Aufstehen um ${uhrText(um)}, die Morgenroutine rückt mit.`); }
+  if (auf && !(bett && !s.hat('bis|ausschlafen|auf'))) { const um = weckzeit(new Satz(s.t)) ?? 540; c = { ...c, ab: um + 5 }; return tun((b) => schlafeBis(b, um), `Aufstehen um ${uhrText(um)}, die Morgenroutine rückt mit.`); }
   const u = nimmUhr(s, { tageszeit: { name: 'abend' } }); let um = u.start ?? u.ende ?? 1320; if (um < 720) um += 1440;
   return tun((b) => insBettUm(b, um), `Schlafen ab ${uhrText(um)}.`);
 }
@@ -244,7 +253,7 @@ function uebung(s, c) {
   const alle = alleWorkouts(c.zustand);
   const ziel = finde(alle, s.t, (w) => w.name, 0.6)?.eintrag ?? alle.find((w) => w.art === 'kraft') ?? alle[0];
   if (!ziel) return rueckfrage(c, 'Dafür brauchst du zuerst ein Training.', [{ text: 'Krafttraining anlegen', befehl: 'Neues Krafttraining jeden Montag, Mittwoch und Freitag um 17 Uhr' }]);
-  s.nimm(SAETZE); s.nimm(`(?:zu |in |bei |beim |zum |für )?(?:mein\\p{L}* |de[nmr] |das )?${ziel.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`); s.nimm('(?:zu |in |bei |beim |zum |ins )?(?:mein\\p{L}* |de[nmr] |das )?(?:training|workout)(?: dazu)?'); s.nimm('(?:als |eine |neue |die )*übung(?: namens)?'); s.nimm('hinzu|dazu');
+  s.nimm(SAETZE); s.nimm(`(?:zu |in |bei |beim |zum |für )?(?:mein\\p{L}* |de[nmr] |das )?${ziel.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`); s.nimm('(?:zu |in |bei |beim |zum |ins )?(?:mein\\p{L}* |de[nmr] |das )?(?:training|workout)(?: dazu)?'); s.nimm('(?:als |eine |neue |die )*übung(?: namens)?'); s.nimm('hinzu|dazu'); s.nimm('bei(?: de[nr]| meine[nr])?(?= \\p{L})');
   const name = titelAus(s.t);
   if (!name) return rueckfrage(c, 'Welche Übung?', []);
   const u = neueUebung({ name, ...menge });
@@ -253,7 +262,7 @@ function uebung(s, c) {
 
 function training(s, c) {
   const alle = alleWorkouts(c.zustand);
-  const da = s.hat('neue[snr]?') ? null : finde(alle, s.t, (w) => w.name, 0.6)?.eintrag ?? (alle.length === 1 && s.hat('(?:mein|das|dem|beim) training|trainiere?') ? alle[0] : null);
+  const da = s.hat('neue[snr]?') || c.imPlan ? null : finde(alle, s.t, (w) => w.name, s.hat('ab jetzt|ab sofort|immer|nur noch|künftig|verschieb\\p{L}*|änder\\p{L}*') ? 0.6 : 0.9)?.eintrag ?? (alle.length === 1 && s.hat('(?:mein|das|dem|beim) training|trainiere?') ? alle[0] : null);
   // "Trainingsplan: Montag Brust, Mittwoch Beine"
   const paare = s.hat('\\p{L}*training\\p{L}*') ? [...s.t.matchAll(/(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)s? ([\p{L} ]+?)(?=,|;| und | (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|\s*$)/giu)].map((m) => [m[1].toLowerCase().slice(0, 2), titelAus(m[2])]).filter(([, n]) => n) : [];
   if (paare.length > 1) {
@@ -262,6 +271,7 @@ function training(s, c) {
     return fertig({ ...c, zustand: z }, schritt('hantel', `${paare.length} Trainings angelegt, je um ${uhrText(start)}.`, { zeilen: paare.map(([tag, text]) => ({ uhr: TAGNAME[tag], text })), zeig: { seite: 'training', ansicht: 'woche' } }));
   }
   const w = nimmTage(s, c.heute); const tageszeit = nimmTageszeit(s);
+  if (da && w?.tage.length && s.hat(LOESCH) && !finde(holeTagesplan(c.zustand, w.tage[0]), s.t, auchSo)) return fertig(c, schritt('hantel', `${da.name} steht fest in deinem Trainingsplan. Einen einzelnen Tag kann ich dort nicht streichen, hak es einfach nicht ab.`));
   const lang = nimmDauer(s); const u = nimmUhr(s, { tageszeit });
   if (da && !s.hat('heute') && !(w?.tage.length)) {
     if (s.hat(LOESCH) && (s.hat('trainingsplan|training|workout|ganz|immer|plan') || w?.jede) && !(w?.jede && w.jede.length < da.tage.length)) return fertig({ ...c, zustand: loescheWorkout(c.zustand, da.id) }, schritt('hantel', `${da.name} ist aus deinem Trainingsplan gelöscht.`, { zeig: { seite: 'training' } }));
@@ -288,10 +298,12 @@ function training(s, c) {
 // ===========================================================================
 
 const STELLE = { erstes: 0, 'erste': 0, ersten: 0, '1.': 0, zweites: 1, zweite: 1, zweiten: 1, '2.': 1, drittes: 2, dritte: 2, dritten: 2, '3.': 2 };
-const trenne = (t) => t.split(/,|;|(?<![\p{L}])(?:und dann|und|sowie|dann|als (?:erstes|zweites|drittes)|zweitens|drittens|erstens)(?![\p{L}])/iu).map((x) => titelAus(x)).filter(Boolean);
+/** "Mathe lernen Zimmer aufraeumen": Nach einem Taetigkeitswort faengt etwas Neues an, ausser es geht mit "mit", "fuer" ... weiter. */
+const nachVerb = (t) => t.replace(/(?<![\p{L}])(lernen|üben|aufräumen|lesen|spielen|kochen|schwimmen|joggen|putzen|einkaufen|duschen|zocken|schreiben|malen|trainieren|telefonieren|laufen) (?!(?:mit|für|um|am|an|bei|beim|in|im|nach|vor|von|bis|auf|und|oder|gehen|will|möchte|dann|danach|ist|sind|heute|morgen|eine?|noch|ab|zu)(?![\p{L}])|\d)(?=\p{L})/giu, '$1, ');
+const trenne = (t) => nachVerb(t).split(/,|;|(?<![\p{L}])(?:und dann|und|sowie|dann|als (?:erstes|zweites|drittes)|zweitens|drittens|erstens)(?![\p{L}])/iu).map((x) => titelAus(x)).filter(Boolean);
 
 function tagesziele(s, c) {
-  const genannt = s.hat('tagesziele?|heutige[nsr]? ziele?|ziele? (?:für |von |ist |sind |ist für )?(?:heute|morgen|den tag|diesen tag)|(?:heute|morgen) (?:ist |sind )?(?:mein|meine) (?:\\d+ )?ziele?|3 ziele');
+  const genannt = s.hat('tagesziele?|heutige[nsr]? ziele?|ziele? (?:für |von |ist |sind |ist für )?(?:heute|morgen|den tag|diesen tag)|(?:heute|morgen) (?:ist |sind )?(?:mein|meine) (?:\\d+ )?ziele?|3 ziele|\\d (?:sachen|dinge) (?:schaffen|erledigen|machen)|heute .*schaffen');
   const nr = /(?<![\p{L}\d])(erste[sn]?|zweite[sn]?|dritte[sn]?|[123]\.) ziel|ziel (?:nummer )?([123])(?![\p{L}\d])/iu.exec(s.t);
   if (!genannt && !nr && !(s.hat('ziele?') && s.hat('heute|morgen') && !s.hat('jahr\\p{L}*'))) return null;
   const w = nimmTage(s, c.heute); const iso = w?.tage[0] ?? c.heute;
@@ -307,7 +319,7 @@ function tagesziele(s, c) {
     return fertig({ ...c, zustand: welche.reduce((z, k) => setzeZiel(z, iso, k, { text: '', erledigt: false }), c.zustand) }, schritt('ziel', i !== null ? `Ziel ${i + 1} ist leer.` : `${tag}: Tagesziele sind leer.`, { zeig }));
   }
   const alleNeu = s.hat('neue ziele|erneuer\\p{L}*|änder\\p{L}*|ersetz\\p{L}*|(?:ziele|ziel) (?:für (?:heute|den tag) )?(?:sind|lauten)|meine 3 ziele');
-  let t = s.t.replace(/[123]\.(?= ziel)/g, ' ').replace(W('erste[sn]?|zweite[sn]?|dritte[sn]?(?= ziel)', 'g'), ' ');
+  let t = s.t.replace(W('(?:ich )?(?:will |möchte |muss )?(?:ich )?(?:heute )?\\d (?:sachen|dinge) (?:schaffen|erledigen|machen)|(?:will|möchte|muss) ich|schaffen', 'g'), ' ').replace(/[123]\.(?= ziel)/g, ' ').replace(W('erste[sn]?|zweite[sn]?|dritte[sn]?(?= ziel)', 'g'), ' ');
   t = t.replace(W('(?:als |meine?[ns]? |die |das |ein(?:en|s)? |neue[sn]? |\\d+ |heutige[ns]? |für heute |von heute )*(?:tages)?ziele?(?: (?:nummer )?[123](?!\\d))?(?: (?:für (?:heute|den tag|diesen tag)|heute))?(?: (?:sind|ist|lauten|lautet|soll|sollen|wird|auf|zu))?(?: (?:sein|dass))?', 'g'), ' ').replace(W('erneuer\\p{L}*|änder\\p{L}*|ersetz\\p{L}*', 'g'), ' ').replace(/:/g, ' ');
   const neu = trenne(t).slice(0, 3);
   if (!neu.length) return rueckfrage(c, i !== null ? `Was soll Ziel ${i + 1} sein?` : 'Was sind deine Ziele für heute?', []);
@@ -325,6 +337,11 @@ function jahresziel(s, c) {
   const j = jahr ? Number(jahr) : s.hat('nächste[sn]? jahr') ? dieses + 1 : dieses;
   const alle = zieleImJahr(c.zustand, j); const da = finde(alle, s.t, (z) => z.titel, 0.6)?.eintrag;
   const wort = s.hat('jahresziele?|ziele? (?:für |von )?(?:dieses |das |nächste[sn]? )?(?:jahr|20\\d\\d)|(?:dieses|diesem|nächstes|nächsten|im|für das) jahr|für 20\\d\\d|vorsatz|vorsätze');
+  if (!wort && !da && c.seite !== 'ziele' && s.hat('ziele?')) {
+    const t = titelAus(s.t.replace(W('(?:mein\\p{L}* |ein(?:en|s)? |neue[snr]? |das |die |als )*ziele?(?: (?:ist|sind|auf|zu))?|(?:ich )?(?:will|möchte)|(?:ver)?änder\\p{L}*|erneuer\\p{L}*|setz\\p{L}*', 'g'), ' '));
+    if (!t) return rueckfrage(c, 'Welche Ziele meinst du?', [{ text: 'Tagesziele ansehen', befehl: 'Öffne heute' }, { text: 'Jahresziele ansehen', befehl: 'Öffne Ziele' }]);
+    return rueckfrage(c, `„${t}“: für heute oder für ${j}?`, [{ text: 'Für heute', befehl: `Tagesziel: ${t}` }, { text: `Für ${j}`, befehl: `Jahresziel ${j}: ${t}` }]);
+  }
   if (!wort && !(da && s.hat('ziele?')) && !(da?.art === 'zahl' && s.hat('plus|mehr|dazu|weitere[sn]?|gelesen|geschafft|stand')) && !(c.seite === 'ziele' && s.hat('ziele?'))) return null;
   const zeig = { jahr: j };
   s.nimm('(?:für |von |in |im jahr )?20\\d\\d'); s.nimm('(?:für |in |bis ende )?(?:dieses|nächstes|das|diesem|nächsten) jahr(?:es)?|im jahr');
@@ -363,14 +380,17 @@ const TERMINWORT = '\\p{L}*arzt\\p{L}*|friseur\\p{L}*|klassenarbeit|klausur|schu
 function kalender(s, c) {
   const klar = s.hat('kalender|termine?|markier\\p{L}*|geburtstag\\p{L}*');
   const probe = new Satz(s.t); const wann0 = nimmTage(probe, c.heute); const spaeter = wann0?.tage.length && wann0.tage[0] > c.heute;
-  const eintragen = s.hat('trag\\p{L}* .*ein|eintragen|notier\\p{L}*|merk\\p{L}*|schreib\\p{L}* .*(?:auf|ein)') && spaeter && !s.hat('\\p{L}*plan');
+  const fach = spaeter && /(?<![\p{L}])schreiben? (?:ich |wir )?.*?(?<![\p{L}])(mathe|deutsch|englisch|französisch|latein|spanisch|physik|chemie|bio|biologie|geschichte|erdkunde|politik|religion|musik|informatik)(?![\p{L}])/iu.exec(s.t);
+  const eintragen = Boolean(fach) || s.hat('trag\\p{L}* .*ein|eintragen|notier\\p{L}*|merk\\p{L}*|schreib\\p{L}* .*(?:auf|ein)') && spaeter && !s.hat('\\p{L}*plan');
   if (!klar && !eintragen && !(spaeter && s.hat(TERMINWORT) && !s.hat('\\p{L}*plan|lern\\p{L}*|üben|für die'))) return null;
   if (s.hat(LOESCH) || (s.hat('verschieb\\p{L}*|verleg\\p{L}*') && !s.hat('dass|trag\\p{L}*|eintragen|schreib\\p{L}*'))) return null;
   const w = nimmTage(s, c.heute);
-  const art = ARTWORT.find(([, m]) => m.test(s.t))?.[0] ?? 'termin';
+  const art = fach ? 'arbeit' : ARTWORT.find(([, m]) => m.test(s.t))?.[0] ?? 'termin';
   const tageszeit = nimmTageszeit(s); nimmDauer(s); const u = nimmUhr(s, { tageszeit });
   let titel;
-  if (art === 'geburtstag') {
+  if (fach && !/(?:arbeit|test|klausur)/i.test(s.t)) titel = `${gross(fach[1])}arbeit`;
+  else if (art === 'geburtstag') {
+    s.t = s.t.replace(/(\p{Lu}\p{L}{2,}?)(?<!a|u|i|s)s geburtstag/iu, '$1 Geburtstag');
     s.nimm('geburtstag(?:s(?:feier|party))? (?:von|für) '); s.nimm('(?:hat |ist |feiert )?(?:der |ihren |seinen |ein(?:en)? )?geburtstag'); while (s.nimm('hat|feiert|ist|wird|von')) { /* uebrig bleibt der Name */ }
     const name = titelAus(s.t); titel = name ? `Geburtstag ${name.replace(/^(Mein|Meine|Meiner|Meinem) /, '')}` : 'Geburtstag';
   } else titel = (art === 'termin' ? (x) => x : (x) => x.replace(/ (?:fahren|schreiben|fliegen|machen)$/, ''))(titelAus(s.t.replace(W('markier\\p{L}*|(?:neue[nr]? |ein(?:en)? )?(?:termin|eintrag)', 'g'), ' ')));
@@ -460,7 +480,10 @@ function tagMit(c, text) { for (let i = 0; i < 8; i += 1) { const iso = tagVersc
 /** "statt Joggen gehe ich schwimmen", "ersetz Joggen durch Schwimmen", "mach aus Joggen Lesen" */
 function tauschen(s, c) {
   const m = /(?:ersetz\p{L}*|tausch\p{L}*) (.+?) (?:durch|gegen|mit) (.+)/iu.exec(s.t) ?? /mach\p{L}* aus (?:de[mr] |meine[mr] )?(.+?) (?:jetzt |lieber |ein(?:e|en)? )(.+)/iu.exec(s.t) ?? /(?:an)?statt (?:de[ms] |zum |zu )?(\S+(?: \S+)??),? ((?:lieber |heute |morgen |will |möchte |gehe? |mache? |ich |wir |lern|les|schwimm|spiel|treff).+)/iu.exec(s.t);
-  const n = m ? null : /(.+?) (?:an)?statt (?:de[ms] |zum |zu )?(.+)/iu.exec(s.t);
+  const sondern = /(?:nicht|kein(?:e|en)?) (.+?),? sondern (.+)/iu.exec(s.t);
+  const aus = m ? null : /mach\p{L}* aus (?:de[mr] |meine[mr] )?(.+)/iu.exec(s.t);
+  if (aus) { const worte = aus[1].trim().split(' '); for (let i = worte.length - 1; i > 0; i -= 1) { const b = finde(holeTagesplan(c.zustand, nimmTage(new Satz(s.t), c.heute)?.tage[0] ?? c.heute), worte.slice(0, i).join(' '), auchSo, 0.9); if (b) return tauschen(new Satz(`ersetz ${worte.slice(0, i).join(' ')} durch ${worte.slice(i).join(' ')}`), c); } }
+  const n = m ? null : sondern ? [s.t, sondern[2], sondern[1]] : /(.+?) (?:an)?statt (?:de[ms] |zum |zu )?(.+)/iu.exec(s.t);
   if (!m && !n) return null;
   const [altText, neuText] = m ? [m[1], m[2]] : [n[2], n[1]];
   const w = nimmTage(new Satz(s.t), c.heute); const iso = w?.tage[0] ?? c.heute;
@@ -473,7 +496,7 @@ function tauschen(s, c) {
 }
 
 function loeschen(s, c) {
-  const nichts = s.hat('(?:gar )?nichts (?:machen|tun|vor\\p{L}*)|gar nichts|(?:ganz|komplett) frei (?:haben|machen|nehmen)|faulenzen');
+  const nichts = s.hat('(?:gar )?nichts (?:machen|tun|vor\\p{L}*)|gar nichts|nichts(?: mehr)?(?= $)|(?:ganz|komplett) frei (?:haben|machen|nehmen)|faulenzen');
   const schwach = !s.hat(LOESCH) && !nichts; // nur "kein Joggen": gilt, wenn es so etwas gibt
   if (schwach && !s.hat('kein(?:e|en|er)?')) return null;
   const w = nimmTage(s, c.heute); const iso = w?.tage[0] ?? c.tag ?? c.heute;
@@ -483,6 +506,11 @@ function loeschen(s, c) {
     return fertig({ ...c, zustand: z }, schritt('korb', `${gross(wannText({ tage }, c.heute))} ist kein Sport im Plan.`, { zeig: { tag: tage[0] } }));
   }
   if (s.hat('alle[sn]?|ganze[nr]?|komplette[nr]?') && s.hat('aufgaben')) { let z = c.zustand; for (const a of aufgabenFuer(z, iso)) z = loescheAufgabe(z, iso, a.id); return fertig({ ...c, zustand: z }, schritt('korb', `Alle Aufgaben ${tagText(iso, c.heute)} gelöscht.`)); }
+  const zeitraum = nichts ? nimmTageszeit(new Satz(s.t)) : null;
+  if (zeitraum) {
+    const d = w?.tage[0] ?? c.heute;
+    return fertig({ ...c, zustand: aendereTag(c.zustand, d, (l) => raeumeZeit(l, Math.max(zeitraum.von, d === c.heute ? c.minute : 0), zeitraum.bis)) }, schritt('korb', `${gross(tagText(d, c.heute))} ist von ${uhrText(zeitraum.von)} bis ${uhrText(zeitraum.bis)} frei.`, { zeig: { tag: d } }));
+  }
   if (nichts || s.hat('alles|räum\\p{L}* .* (?:frei|leer)|frei ?räumen|(?:ganze[nr]?|komplette[nr]?) (?:tag|plan)') && !s.hat('aufgaben|ziele|termine')) {
     const tage = w?.tage.length ? w.tage : [iso]; let z = c.zustand; for (const d of tage) z = aendereTag(z, d, (l) => raeumeFrei(l, d === c.heute ? c.minute : 0));
     return fertig({ ...c, zustand: z }, schritt('korb', `${gross(wannText({ tage }, c.heute))} ist frei geräumt. Essen, Bad und Schlafen bleiben.`, { zeig: { tag: tage[0] } }));
@@ -532,7 +560,7 @@ function abhaken(s, c) {
 // ===========================================================================
 
 /** "was anderes", "Plan neu": Der normale Tag macht Platz fuer das, was danach kommt. */
-const ANDERS = 'was anderes|etwas anderes|alles anders|(?:ganzen |kompletten |gesamten )?\\p{L}*plan (?:\\p{L}+ )*neu(?: machen)?|neuen? (?:tages)?plan|statt (?:de[ms] )?(?:\\p{L}+ )?(?:plans?|regulären|normalen)(?: \\p{L}*plans?)?|anstatt|(?:ganzen|kompletten|gesamten) (?:tag|plan)|nicht de[nr] normale[nr]? plan|plan (?:\\p{L}+ )*(?:um|ändern|anpassen)';
+const ANDERS = 'was anderes|etwas anderes|alles anders|(?:mein\\p{L}* |den )?(?:tag |heute |morgen )+anders(?: planen| machen)?|anders planen|(?:ganzen |kompletten |gesamten )?\\p{L}*plan (?:\\p{L}+ )*neu(?: machen)?|neuen? (?:tages)?plan|statt (?:de[ms] )?(?:\\p{L}+ )?(?:plans?|regulären|normalen)(?: \\p{L}*plans?)?|anstatt|(?:ganzen|kompletten|gesamten) plan|nicht de[nr] normale[nr]? plan|plan (?:\\p{L}+ )*(?:um|ändern|anpassen)';
 
 function einplanen(s, c) {
   const roh = s.t;
@@ -541,12 +569,18 @@ function einplanen(s, c) {
   if (w?.tage.length === 1 && s.nimm('(?:im |in den |in meinen |für den )?wochenplan') && /(?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)/i.test(roh)) Object.assign(w, { jede: [wochentagVonIso(w.tage[0])], tage: [] });
   const nach = s.nimm('(nach|vor) (?:de[mr]|meine[mr]) ([\\p{L}-]+)'); const gleich = s.nimm('(?:ab )?(?:jetzt|sofort|gleich)(?! (?:mal|noch))') && !w?.jede;
   const inZeit = /(?<![\p{L}])in (?=\d)/iu.test(s.t) ? (() => { const t = new Satz(s.t); const d = t.nimm('in (\\d+(?:,\\d+)?) ?(stunden?|minuten?)'); if (!d) return null; s.t = t.t; return Math.round(zahl(d[1]) * (/^st/i.test(d[2]) ? 60 : 1)); })() : null;
+  const ganzerTag = Boolean(s.nimm('(?:de[nr] |für den )?ganzen? tag(?: lang)?|ganztägig|ganztags'));
   const lang = nimmDauer(s);
   const ab = c.ab; const heuteDabei = w ? w.tage.includes(c.heute) : true;
   const u = nimmUhr(s, { tageszeit, abends: istAbends(s.t), ab: heuteDabei && !w?.jede && !(w?.tage.length > 1) ? c.minute : undefined });
   const titel = titelAus(s.t).replace(/^Schule$/, 'Für die Schule lernen'); const art = artVon(c, titel || roh);
   if (!titel || (!art.bekannt && !w && u.start === null && !tageszeit && !lang && !c.imPlan && !/(?<![\p{L}])(?:ich|wir|plan\p{L}*|block)(?![\p{L}])/iu.test(roh))) return null;
   const min = lang ? Math.max(5, Math.round(lang / 60)) : art.dauer;
+  if (ganzerTag) { u.start = 540; u.ende = 1230; }
+  if (/^mehr (?:freizeit|zeit|pausen?|frei)$/i.test(titel)) {
+    const dran = holeTagesplan(c.zustand, w?.tage[0] ?? c.heute).filter((b) => ['sport', 'kurs', 'schule'].includes(b.kategorie) && (w?.tage[0] > c.heute || blockStart(b) > c.minute)).slice(0, 4);
+    return rueckfrage(c, dran.length ? 'Gern. Was soll dafür wegfallen?' : 'Da ist schon alles frei.', dran.map((b) => ({ text: b.titel, befehl: `Streich ${tagText(w?.tage[0] ?? c.heute, c.heute)} ${b.titel}` })));
+  }
   const fest = u.start ?? (inZeit !== null ? c.minute + inZeit : gleich ? Math.ceil(c.minute / 5) * 5 : null);
   const einsetzen = (bloecke, iso) => {
     let start = fest; let ende = u.ende; let kurz = false;
@@ -554,18 +588,18 @@ function einplanen(s, c) {
     if (start === null && nach) { const b = finde(bloecke, nach[2], auchSo)?.eintrag; if (b) start = nach[1].toLowerCase() === 'nach' ? blockEnde(b) : blockStart(b) - min; }
     if (start === null) {
       const p = findePlatz(bloecke, min, { von: tageszeit?.von ?? (ab ? 0 : art.von), bis: tageszeit?.bis ?? (ab ? 1380 : art.bis), eng: Boolean(tageszeit) || (art.eng && !ab), ab: Math.max(iso === c.heute ? c.minute + 5 : 0, ab ?? 0) });
-      if (!p) return null;
-      ({ start } = p); ende = p.ende; kurz = p.gekuerzt;
+      if (p) ({ start, ende } = p); else if (ab && ab + min <= 1470) start = ab; else return null; // "danach" gilt, auch wenn es spaet wird
+      kurz = Boolean(p?.gekuerzt);
     }
     if (start < 300) start += 1440;
     ende ??= start + min; if (ende <= start) ende += 1440;
     const block = baueBlock({ titel: titel.slice(0, 60), kategorie: art.kategorie, abhakbar: art.abhakbar, start, ende: Math.min(1740, ende) });
-    const nachher = setzeEin(bloecke, block); const da = new Set(nachher.map((b) => b.id));
+    const { bloecke: nachher, schlafen } = setzeAbendsEin(bloecke, block); const da = new Set(nachher.map((b) => b.id));
     const weg = bloecke.filter((b) => !da.has(b.id) && !['frei', 'weg'].includes(b.kategorie)).map((b) => b.titel);
-    return { bloecke: nachher, block, weg, kurz };
+    return { bloecke: nachher, block, weg, kurz, schlafen };
   };
   // Steht es schon im Plan? Dann rueckt es nur, statt doppelt dazustehen.
-  const schonDa = (bloecke) => bloecke.find((b) => naehe(b.titel, titel) >= 0.9 && naehe(titel, b.titel) >= 0.9);
+  const schonDa = (bloecke) => bloecke.find((b) => naehe(b.titel, titel) >= 0.82 && naehe(titel, b.titel) >= 0.82);
 
   if (w?.jede) {
     let z = c.zustand; let erster = null;
@@ -579,11 +613,31 @@ function einplanen(s, c) {
   let z = alt ? aendereTag(c.zustand, tage[0], (l) => l.filter((b) => b.id !== alt.id)) : c.zustand; let erster = null;
   for (const iso of tage) { const r = einsetzen(holeTagesplan(z, iso), iso); if (!r) continue; erster ??= { ...r, iso }; z = aendereTag(z, iso, () => r.bloecke); }
   if (!erster) return rueckfrage(c, `${gross(tagText(tage[0], c.heute))} ist nichts mehr frei. Um wie viel Uhr soll ${titel} sein?`, []);
-  const { block: b, weg, kurz } = erster;
+  const { block: b, weg, kurz, schlafen } = erster;
   const art2 = tage.length > 1 ? `${wannText({ tage }, c.heute)}, ${spanne(b)}` : `${tagText(erster.iso, c.heute)}, ${spanne(b)}`;
   const neu = { ...c, zustand: z, ab: blockEnde(b), planTag: erster.iso, imPlan: true, letzter: { art: 'block', id: b.id, iso: erster.iso } };
   const morgen = fest === null && u.ende === null ? [{ text: 'Später', befehl: `${titel} 1 Stunde später` }, ...(tage.length === 1 && erster.iso === c.heute ? [{ text: 'Lieber morgen', befehl: `Verschieb ${titel} auf morgen` }] : [])] : [];
-  return fertig(neu, schritt('punkt', `${titel}: ${art2}.${weg.length ? ` Dafür fällt ${weg.slice(0, 2).join(' und ')} weg.` : ''}${kurz ? ' Mehr Platz war nicht.' : ''}`, { zeig: { tag: erster.iso } }), null, morgen);
+  return fertig(neu, schritt('punkt', `${titel}: ${art2}.${weg.length ? ` Dafür fällt ${weg.slice(0, 2).join(' und ')} weg.` : ''}${schlafen ? ` Schlafen dann ab ${uhrText(schlafen)}.` : ''}${kurz ? ' Mehr Platz war nicht.' : ''}`, { zeig: { tag: erster.iso } }), null, morgen);
+}
+
+// ===========================================================================
+// Ist der Satz schon zu Ende?
+// ===========================================================================
+
+const OFFEN = 'und|oder|dann|danach|um|am|an|im|in|ins|auf|für|von|bis|mit|zu|zum|zur|der|die|das|den|dem|ein|eine|einen|einem|einer|mein|meine|meinen|meinem|meiner|dass|weil|wenn|nach|vor|gegen|ab|ohne|statt|noch|ich|wir|will|möchte|muss|soll|kann|gehe|mache|habe|hab|bitte|also|äh|ähm|nein|sondern|nächste|nächsten|nächste[rsn]?|jede[nsr]?|neue[snr]?|stell|stelle|trag|trage|mach|setz|verschieb|lösch|streich|füg|änder|plan';
+/** "Ich gehe heute um": Da kommt noch etwas. Dann wartet das Zuhoeren laenger. */
+export function satzOffen(text) {
+  const t = glaette(text).replace(/[.,!?]+$/, '');
+  if (/^(?:was|wann|wie|wo|welche\p{L}*) /iu.test(t) && t.split(' ').length > 2) return false;
+  return !t || W(`(?:${OFFEN})$`).test(t) || /(?:^|\s)von \d{1,2}(?: uhr)?$/i.test(t) || /^(?:ich|wir|heute|morgen|kannst du|hey zenit)(?: \S+)?$/i.test(t) && t.split(' ').length < 3 && !/(?:joggen|schlafen|krank|lernen|lesen|schwimmen)$/i.test(t);
+}
+
+/** War es falsch verstanden? Dann dieselben Worte als Plan, Termin, Aufgabe oder Ziel. */
+export function deutungen(text, heute) {
+  const s = new Satz(korrigiere(ohneFloskeln(text))); const w = nimmTage(s, heute); const tageszeit = nimmTageszeit(s); const lang = nimmDauer(s); const u = nimmUhr(s, { tageszeit });
+  const titel = titelAus(s.t); if (!titel) return [];
+  const tag = w?.tage.length ? tagDatum(w.tage[0]) : 'heute'; const uhr = u.start !== null ? ` um ${uhrText(u.start)} Uhr` : ''; const dauerText2 = lang ? ` ${Math.round(lang / 60)} Minuten` : '';
+  return [{ text: 'In den Plan', befehl: `Pack ${tag}${uhr}${dauerText2} ${titel} in den Plan` }, { text: 'In den Kalender', befehl: `Trag ${tag}${uhr} in den Kalender ein: ${titel}` }, { text: 'Als Aufgabe', befehl: `Aufgabe ${tag}: ${titel}` }, { text: 'Als Tagesziel', befehl: `Tagesziel: ${titel}` }];
 }
 
 // ===========================================================================
@@ -597,9 +651,17 @@ const rueckfrage = (c, text, auswahl = []) => ({ c, frage: text, auswahl });
 const BEFEHLE = [timer, aussehen, wohin, fragen, ferienplan, wochenziel, laufen, tagesziele, jahresziel, uebung, schule, training, kalender, aufgabe, tauschen, verschieben, abhaken, loeschen, schlafen, einplanen];
 
 const VERB = '(?:trag|mach|setz|stell|lösch|streich|änder|verschieb|füg|pack|plan|leg|erinner|hak|öffne|zeig|geh|fahr|treff|lern|les|spiel|koch|ess|schwimm|jogg|lauf|üb|putz|räum|kauf|schau|guck|zock|trainier|besuch|arbeit|schreib|will|möchte|muss|werde|soll|bin|hab|pass|start|stopp|bau|schlaf|telefonier|chill)\\p{L}*';
+/** "10 Uhr Fruehstueck 11 Uhr Schwimmen": vor jeder weiteren Uhrzeit faengt etwas Neues an. */
+function nachUhr(t) {
+  const uhr = /(?<![\p{L}\d:.])(?:um )?\d{1,2}(?:[:.]\d\d)? ?uhr(?: \d\d(?!\d| ?uhr))?/giu; const treffer = [...t.matchAll(uhr)];
+  if (treffer.length < 2 || W('bis|statt|nein|von|zwischen|auf').test(t) || !/^(?:(?:mein\p{L}* |de[nr] )?(?:tages)?plan |für |heute |morgen |übermorgen |am \p{L}+tag |ist |:)*$/iu.test(t.slice(0, treffer[0].index).trimStart())) return t;
+  return treffer.slice(1).reduceRight((x, m) => `${x.slice(0, m.index).trimEnd()}, ${x.slice(m.index)}`, t);
+}
+/** Steht hier ein Tag und dazu etwas Eigenes? ("am 20. Januar Englisch Test") */
+const tagMitInhalt = (t) => { const s = new Satz(t); return Boolean(nimmTage(s, '2026-01-05')) && titelAus(s.t).length > 2; };
 /** Trennt "und", "dann", Komma und Punkt - aber nur dort, wo wirklich etwas Neues anfaengt. */
 export function zerlege(text) {
-  const t = glaette(text); const teile = []; let rest = t;
+  const t = nachUhr(glaette(text)); const teile = []; let rest = t;
   const grenze = /(?:[.!;]\s+|,(?!\d)\s*|\s+)(?:(und dann|und danach|und anschließend|danach|anschließend|dann|und später|außerdem|und außerdem|und|sowie)(?![\p{L}])\s*)?/giu;
   let ab = 0; let m; let vorher = '';
   const neuesVerb = W(VERB); const eigen = (x) => neuesVerb.test(x) || W('timer|farbe|ziele?|termin|aufgabe|um \\d|von \\d+ bis|lernen|schwimmen|joggen|laufen|lesen|kochen|aufräumen|einkaufen|spielen|trainieren|duschen|zocken|kino|\\d+ (?:stunden?|minuten)').test(x);
@@ -607,9 +669,9 @@ export function zerlege(text) {
     if (!m[1] && /^\s+$/.test(m[0])) continue;
     const [links, rechts] = [t.slice(ab, m.index), t.slice(m.index + m[0].length)];
     const punkt = /[.!;]/.test(m[0]) && !/\d[.]/.test(t.slice(m.index - 1, m.index + 1)); const folge = m[1] && !/^(und|sowie)$/i.test(m[1]);
-    const stueck = rechts.split(/,|;|[.!] |(?<![\p{L}])(?:und|dann|danach)(?![\p{L}])/iu)[0];
+    const stueck = rechts.split(/,|;|(?<!\d)[.!] |(?<![\p{L}])(?:und|dann|danach)(?![\p{L}])/iu)[0];
     if (/\d ?(?:stunden?|std|minuten?|min)$/i.test(links) && /^\d+ ?(?:min|sek)/i.test(rechts)) continue; // "1 Stunde und 20 Minuten"
-    if (!links.trim() || !(punkt || folge || (eigen(links) && eigen(stueck) && !/^\s*(?:dass|ob|wenn|weil)/i.test(stueck)))) continue;
+    if (!links.trim() || !(punkt || folge || (eigen(links) && eigen(stueck) && !/^\s*(?:dass|ob|wenn|weil|sondern|statt|nicht)(?![\p{L}])/iu.test(stueck)) || (m[1] && /^(?:am |den |morgen |übermorgen )/i.test(stueck) && tagMitInhalt(links) && tagMitInhalt(stueck)))) continue;
     teile.push({ text: links.trim(), folge: vorher }); vorher = folge || /^und$/i.test(m[1] ?? '') ? 'danach' : ''; ab = m.index + m[0].length; rest = rechts;
   }
   teile.push({ text: (ab ? rest : t).trim(), folge: vorher });
@@ -620,9 +682,13 @@ export function zerlege(text) {
  * @param {string} text
  * @param {{zustand:object, heute:string, jetzt:Date, tag?:string, seite?:string, farbe?:object, timerLaeuft?:boolean, letzter?:object, zufall?:()=>number}} ctx
  */
-export function verstehe(text, ctx) {
+export function verstehe(gesprochen, ctx) {
+  const text = korrigiere(ohneFloskeln(gesprochen));
   const jetzt = ctx.jetzt ?? new Date();
-  let c = { zufall: Math.random, seite: 'heute', ...ctx, jetzt, minute: jetzt.getHours() * 60 + jetzt.getMinutes() };
+  let c = { zufall: Math.random, seite: 'heute', ...ctx, jetzt, minute: jetzt.getHours() * 60 + jetzt.getMinutes(), imPlan: /(?<![\p{L}])(?:in|auf) (?:meinen|den) (?:tages)?plan(?![\p{L}])/iu.test(gesprochen) };
+  // "danach noch eine Stunde Gitarre": nach dem, worum es eben ging
+  const davor = ctx.letzter?.art === 'block' && /^(?:und )?(?:danach|dann|anschließend|hinterher)(?![\p{L}])/iu.test(text) ? holeTagesplan(c.zustand, ctx.letzter.iso).find((b) => b.id === ctx.letzter.id) : null;
+  if (davor) c = { ...c, ab: blockEnde(davor), planTag: ctx.letzter.iso };
   const ganz = new Satz(text); const schritte = []; const effekte = []; let auswahl = []; let frage = null;
   const ende = () => ({ ok: schritte.length > 0, schritte, effekte, frage, auswahl, zustand: c.zustand, letzter: c.letzter ?? null });
   if (!ganz.t.trim()) return ende();
@@ -633,7 +699,7 @@ export function verstehe(text, ctx) {
   const nimm = (r) => { c = r.c; if (r.schritt) schritte.push(r.schritt); if (r.effekt) effekte.push(r.effekt); auswahl = r.auswahl ?? []; if (r.frage) frage = r.frage; };
 
   // Listen gehoeren zusammen, auch wenn "und" darin steht.
-  if (ganz.hat('\\p{L}*ziele') && !ganz.hat('und (?:mach|stell|trag|lösch)\\p{L}*')) { const r = tagesziele(new Satz(text), c); if (r) { nimm(r); return ende(); } }
+  if (ganz.hat('\\p{L}*ziele|\\d (?:sachen|dinge)') && !ganz.hat('und (?:mach|stell|trag|lösch)\\p{L}*')) { const r = tagesziele(new Satz(text), c); if (r) { nimm(r); return ende(); } }
   const ganzerFerienplan = ferienplan(new Satz(text), c);
   let teile = zerlege(text);
   if (ganzerFerienplan) { nimm(ganzerFerienplan); teile = teile.filter((t) => !new Satz(t.text).hat('ferien\\p{L}*|plan\\p{L}*|anders|anderes|schlafen|anpass\\p{L}*|pass')); } else if (ganz.hat(ANDERS)) {
@@ -648,7 +714,8 @@ export function verstehe(text, ctx) {
     teile = inhalt.map((t) => ({ ...t, folge: 'danach' }));
   }
   for (const t of teile) {
-    if (!t.folge) c = { ...c, ab: undefined };
+    if (!t.folge && !davor) c = { ...c, ab: undefined };
+    const tag = nimmTage(new Satz(t.text), c.heute); if (tag?.tage.length === 1) c = { ...c, planTag: tag.tage[0] }; // "morgen ... und danach": auch das ist morgen
     const klar = t.text.replace(/ (?:an)?statt (?:um |erst )?\d{1,2}(?:[:.]\d\d)?(?: ?uhr(?: \d\d)?)?(?![\p{L}\d])/iu, ' ');
     for (const b of BEFEHLE) { const r = b(new Satz(klar), c); if (r) { nimm(r); break; } }
   }

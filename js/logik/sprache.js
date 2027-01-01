@@ -43,6 +43,34 @@ export function glaette(text) {
     .replace(/\s+/g, ' ').trim();
 }
 
+const ANREDE = new RegExp(`^(?:(?:hey|hi|hallo|ok|okay|also|so|ja|ähm?|hm|pass auf|hör mal|du|bitte|zenit|assistent|ich wollte sagen|und|na ja)(?![\\p{L}])[ ,.!]*)+(?=\\S+ \\S)`, 'iu');
+const AUFTRAG = /(?<![\p{L}])(?:trag|schreib|pack|plan|setz|nimm|merk|mach)\p{L}* (?:das|es|dir das|mir das) (?:bitte |mal |so |auch )*(?:(?:in|auf) (?:meinen|den|die|meine) (?:tages)?(?:plan|liste|kalender) ?)?(?:ein|auf|rein|hinein|an)?(?![\p{L}])/iu;
+/** Nimmt weg, was nur Hoeflichkeit ist. */
+export function ohneFloskeln(text) {
+  const t = glaette(text).replace(ANREDE, ''); const kurz = t.replace(AUFTRAG, ' ').replace(/^[ ,.]+|[ ,]+$/g, '').replace(/\s+/g, ' ');
+  return kurz.split(' ').length > 1 ? kurz : t;
+}
+
+/**
+ * "um vier, nein, um fuenf": Was danach kommt, ersetzt, was davor falsch war. Ist es ein
+ * ganzer neuer Satz, zaehlt nur der.
+ */
+export function korrigiere(text) {
+  const m = /^(.*\S)[ ,.]+(?:ach )?(?:nein|nee|quatsch|stopp|falsch|ich meine?|ich meinte|besser gesagt|sorry|entschuldigung|warte|moment)(?![\p{L}])[ ,.]*(?:ich meine? |ich meinte |doch |lieber |besser |erst |sondern )*(.+)$/iu.exec(text);
+  if (!m || !/[\p{L}\d]/u.test(m[2])) return text;
+  const [links, rechts] = [korrigiere(m[1].replace(/[ ,]+(?:ach|ähm?|oh|na)$/iu, '')), m[2].trim()];
+  const r = new Satz(rechts); const l = new Satz(links);
+  const zahl = /^(?:auf |um )?(\d+(?:,\d+)?)(?: (?:minuten?|uhr|stunden?|km|kilometer|mal))?$/i.exec(r.t.trim());
+  if (zahl) { const letzte = [...links.matchAll(/\d+(?:,\d+)?/g)].at(-1); if (letzte) return `${links.slice(0, letzte.index)}${zahl[1]}${links.slice(letzte.index + letzte[0].length)}`; }
+  const [uR, tR] = [nimmUhr(r, {}), nimmTage(r, '2026-01-05')];
+  if (!/\p{L}{3}/u.test(titelAus(r.t))) { // nur eine andere Zeit oder ein anderer Tag
+    if (uR.start !== null || uR.ende !== null) nimmUhr(l, {});
+    if (tR) nimmTage(l, '2026-01-05');
+    return `${l.t.trim()} ${rechts}`;
+  }
+  return rechts.split(' ').length >= 3 ? rechts : text;
+}
+
 /** Ein Satz, aus dem man Stueck fuer Stueck herausnimmt, was verstanden ist. Uebrig bleibt der Titel. */
 export class Satz {
   constructor(text) { this.t = ` ${glaette(text)} `; }
@@ -306,7 +334,9 @@ const BEFEHL = '(?:trage?|schreibe?|setze?|packe?|füge?|plane?|lege?|nimm|mache
 export function titelAus(rest) {
   let t = ` ${rest.replace(/[.!?;:]+/g, ' ').replace(/ ,|, /g, ' ').replace(/\s+/g, ' ').trim()} `;
   const weg = (muster, global = false) => { t = ` ${t.replace(W(muster, global ? 'g' : ''), ' ').replace(/\s+/g, ' ').trim()} `; };
-  weg('(?:kannst|könntest|würdest) du'); weg('ich (?:will|möchte|hätte gern),? dass du');
+  t = t.replace(/(?<![\p{L}])(zu|bei|mit) (?:meine[rmn]|eine[rm]|de[rmn]) (?=\p{Lu})/gu, '$1 ');
+  t = t.replace(/(?<=^ |vornehmen |vorgenommen )((?:\d+ \S+ )?)zu (?=\p{Ll}+n )/u, '$1');
+  weg('(?:kannst|könntest|würdest) du'); weg('(?:mir |uns )?vor(?:ge)?nehmen|(?:mir )?vorgenommen'); weg('ich (?:will|möchte|hätte gern),? dass du');
   weg(`(?:in|auf|zu|aus) (?:meine[nmr]?|de[nmr]|die) (?:heutigen |morgigen |normalen |regulären )?(?:tages|wochen)?(?:plan|kalender|liste|ablauf)(?: rein)?`, true); weg('(?:im|am) (?:kalender|plan|tagesplan)|ins? kalender', true);
   weg(FLICK, true);
   weg(`(?:ich|wir) (?:${FLICK} )*${KANN}|${KANN} (?:${FLICK} )*(?:ich|wir)`); weg(`^ ?${BEFEHL}(?: (?:mir|uns|da|dort|das|es|bitte|mal|noch|auch))*`);
@@ -317,11 +347,11 @@ export function titelAus(rest) {
   if (m) { verb = VERBEN[m[1]]; t = ` ${`${t.slice(0, m.index)} ${t.slice(m.index + m[0].length)}`.replace(/\s+/g, ' ').trim()} `; if (/^räum/.test(m[1]) && W('auf').test(t)) { verb = 'aufräumen'; weg('auf'); } }
   for (let i = 0; i < 8; i += 1) {
     const davor = t;
-    t = ` ${t.trim().replace(/^(?:,|und|dass|ob|daran|an|(?:ein|auf)tragen|eintrag|notieren|aufschreiben|reinschreiben|ich|wir|mir|mich|uns|da|es|zum|zur|ins|in die|in den|in das|in der|auf den|auf die|aufs|beim|bei der|am|im|in|den|die|das|der|dem|ein|eine|einen|einem|einer|etwas|mein|meine|meinen|meinem|um|für|von|bis|neue[nrs]?|termine?|block|eintrag|aufgabe|training namens|sind|ist|lautet|heißt|so was wie|was|auf(?= \d)|nach|statt|zu|hab|habe|gehe|geh|mache|mach|will|muss|möchte)(?![\p{L}])\s*/iu, '')
+    t = ` ${t.trim().replace(/^(?:,|und|dass|ob|daran|an|jeden?s?|vornehmen|(?:ein|auf)tragen|eintrag|notieren|aufschreiben|reinschreiben|ich|wir|mir|mich|uns|da|es|zum|zur|ins|in die|in den|in das|in der|auf den|auf die|aufs|beim|bei der|am|im|in|den|die|das|der|dem|ein|eine|einen|einem|einer|etwas|mein|meine|meinen|meinem|um|für|von|bis|neue[nrs]?|termine?|block|eintrag|aufgabe|training namens|sind|ist|lautet|heißt|so was wie|was|auf(?= \d)|nach|statt|zu(?! (?:hause|\p{L}+$))|hab|habe|gehe|geh|mache|mach|will|muss|möchte)(?![\p{L}])\s*/iu, '')
       .replace(/(?:^|\s)(?:,|und|ein|rein|an|hinzu|eintragen|reintragen|einplanen|planen|eintrag|hinzufügen|anlegen|machen|gehen|haben|habe|hab|hätte|stattfindet|statt|wird|werden|ist|sind|sein|tun|vor|muss|will|möchte|soll|kann|mit|um|am|für|ab|bis|auf|zu|dass|ich|wir|da|dabei|findet|finden|von|zur|zum|im|in)$/iu, '').trim()} `;
     if (t === davor) break;
   }
-  const fertig = `${t.trim()}${verb ? ` ${verb}` : ''}`.trim()
+  const fertig = `${t.trim().replace(/^zu (?=\p{Ll}+n$)/u, '')}${verb ? ` ${verb}` : ''}`.trim()
     .replace(/(?<![\p{L}])(ab|an|auf|aus|ein|zurück|mit|vor|weg)zu(\p{L}{4,}n)(?![\p{L}])/giu, '$1$2').replace(/ zu (\p{Ll}+en)$/u, ' $1')
     .replace(/^mit (.+?) (?:ins?|in den|in die|zum|zur|im|auf den|auf die|aufs) (\p{Lu}.*)$/iu, '$2 mit $1').replace(/^mit (.+) treffen$/iu, 'Treffen mit $1');
   return fertig ? fertig[0].toUpperCase() + fertig.slice(1) : '';

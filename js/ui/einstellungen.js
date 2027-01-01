@@ -15,6 +15,7 @@ import { frischeHeuteAuf } from '../logik/snapshot.js';
 import { gibDateiHeraus, leseDateiAus, istStandalone } from '../dateien.js';
 import { merke } from '../speicher.js';
 import { farbwelle } from './zauber.js';
+import { verlaufBlatt } from './assistent.js';
 
 async function backupLaden(app) {
   const text = await leseDateiAus();
@@ -78,6 +79,7 @@ export function oeffneEinstellungen(app) {
       zeile({ symbol: 'haken', titel: 'Schalter und Töne', pfeil: true, onclick: abhaken }),
       zeile({ symbol: 'timer', titel: 'Timer', pfeil: true, onclick: timer }),
       zeile({ symbol: 'kalender', titel: 'Kalender', pfeil: true, onclick: kalender }),
+      zeile({ symbol: 'mikro', titel: 'Assistent', pfeil: true, onclick: verlaufBlatt }),
       zeile({ symbol: 'hoch', titel: 'Meine Daten', pfeil: true, onclick: () => daten(zu) }),
     ]),
     istStandalone() ? null : fuss('Als App: in Safari auf Teilen tippen, dann „Zum Home-Bildschirm“.'),
