@@ -9,6 +9,7 @@
 //   snapshots:   { "2026-09-20": Block[] }              eingefrorene Tage
 //   erledigt:    { "2026-09-20": { blockId: true } }    Haekchen
 //   ziele:       { "2026-09-20": [{text, erledigt}] }   3 Tagesziele
+//   dauerziele:  [ {id,text,tage,von,bis} ]             Tagesziele, die von allein wiederkommen
 //   aufgaben:    { "2026-09-20": [{id,text,erledigt}] } eigene Aufgaben
 //   workouts:    [ {id,name,art,tage,start,ende,...} ]  mein Trainingsplan
 //   workoutLog:  { "2026-09-20": { workoutId: true } }  abgehakte Trainings
@@ -25,7 +26,7 @@
 
 import { baueStandardplan } from './plan.js';
 import { ZIELE_BLOCK_TITEL } from '../daten/standardplan.js';
-import { logischerTag, minutenImLogischenTag, tagVerschieben, blockStart, TAG_MIN } from './zeit.js';
+import { logischerTag, minutenImLogischenTag, tagVerschieben, wochentagVonIso, blockStart, TAG_MIN } from './zeit.js';
 
 export const ZUSTAND_VERSION = 1;
 
@@ -69,6 +70,7 @@ export function leererZustand() {
     snapshots: {},
     erledigt: {},
     ziele: {},
+    dauerziele: [],
     aufgaben: {},
     workouts: [],
     workoutLog: {},
@@ -112,6 +114,7 @@ export function normalisiere(roh) {
     snapshots: roh.snapshots && typeof roh.snapshots === 'object' ? roh.snapshots : {},
     erledigt: roh.erledigt && typeof roh.erledigt === 'object' ? roh.erledigt : {},
     ziele: roh.ziele && typeof roh.ziele === 'object' ? roh.ziele : {},
+    dauerziele: Array.isArray(roh.dauerziele) ? roh.dauerziele.filter((z) => istObjekt(z) && typeof z.text === 'string' && typeof z.von === 'string' && Array.isArray(z.tage)) : [],
     aufgaben: roh.aufgaben && typeof roh.aufgaben === 'object' ? roh.aufgaben : {},
     workouts: Array.isArray(roh.workouts) ? roh.workouts : [],
     workoutLog: roh.workoutLog && typeof roh.workoutLog === 'object' ? roh.workoutLog : {},
@@ -174,9 +177,12 @@ export function darfAbhaken(zustand, iso, block, jetzt = new Date()) {
 
 const LEERES_ZIEL = { text: '', erledigt: false };
 
-/** Immer genau 3 Ziele fuer diesen Tag. */
+/** Die Ziele, die an diesem Tag von allein da sind ("jeden Tag 5 Kilometer laufen"). */
+export const dauerzieleAm = (zustand, iso) => (zustand.dauerziele ?? []).filter((z) => z.von <= iso && (!z.bis || iso <= z.bis) && z.tage.includes(wochentagVonIso(iso)));
+
+/** Immer genau 3 Ziele fuer diesen Tag. Solange dort noch nichts steht, sind es die wiederkehrenden. */
 export function zieleFuer(zustand, iso) {
-  const gespeichert = zustand.ziele?.[iso] ?? [];
+  const gespeichert = zustand.ziele?.[iso] ?? dauerzieleAm(zustand, iso);
   const liste = [];
   for (let i = 0; i < 3; i += 1) {
     const z = gespeichert[i];
@@ -193,6 +199,33 @@ export function setzeZiel(zustand, iso, index, teil) {
   const liste = zieleFuer(zustand, iso);
   liste[index] = { ...liste[index], ...teil };
   return { ...zustand, ziele: { ...(zustand.ziele ?? {}), [iso]: liste } };
+}
+
+const gleich = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * Ein Ziel, das wiederkommt. An Tagen, an denen schon Ziele stehen, nimmt es den naechsten freien Platz.
+ * @param {{text:string, tage:string[], von:string, bis?:string|null}} ziel  tage: Wochentage
+ */
+export function setzeDauerziel(zustand, { text, tage, von, bis = null }) {
+  const neu = { id: `z${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, text, tage, von, bis };
+  const z = { ...zustand, dauerziele: [...(zustand.dauerziele ?? []).filter((d) => !(gleich(d.text, text) && d.von >= von)), neu] };
+  const ziele = { ...(z.ziele ?? {}) };
+  for (const iso of Object.keys(ziele)) {
+    if (!dauerzieleAm({ dauerziele: [neu] }, iso).length) continue;
+    const liste = zieleFuer(z, iso); const frei = liste.findIndex((x) => !x.text.trim());
+    if (frei >= 0 && !liste.some((x) => gleich(x.text, text))) { liste[frei] = { text, erledigt: false }; ziele[iso] = liste; }
+  }
+  return { ...z, ziele };
+}
+
+/** Ab heute kommt es nicht mehr wieder. Was war, bleibt stehen, auch was heute schon geschafft ist. */
+export function beendeDauerziel(zustand, heute, id) {
+  const weg = (zustand.dauerziele ?? []).find((d) => d.id === id);
+  if (!weg) return zustand;
+  const ziele = { ...(zustand.ziele ?? {}) };
+  for (const iso of Object.keys(ziele)) if (iso >= heute) ziele[iso] = ziele[iso].map((x) => (x && !x.erledigt && gleich(x.text ?? '', weg.text) ? { ...LEERES_ZIEL } : x));
+  return { ...zustand, ziele, dauerziele: zustand.dauerziele.flatMap((d) => (d.id !== id ? [d] : d.von < heute ? [{ ...d, bis: tagVerschieben(heute, -1) }] : [])) };
 }
 
 /** Sind alle 3 Ziele ausgefuellt? */

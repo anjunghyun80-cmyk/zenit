@@ -182,6 +182,12 @@ export function nimmUhr(satz, o = {}) {
   return { start, ende };
 }
 
+/** Wo stehen in diesem Text Uhrzeiten? "von 9 bis 11" ist eine, "bis 11" allein keine. @returns {{ab:number, bis:number}[]} */
+export function uhrStellen(text) {
+  const muster = W(`(?:von|zwischen) ${UHR} (?:bis|und) (?:um )?${UHR}|(?:so )?(?:um|gegen|ab) (?:etwa |circa |punkt )?${UHR}${KEINE_EINHEIT}(?: bis (?:um )?${UHR}${KEINE_EINHEIT})?|(?<!bis )(?<!bis um )${UHR_SICHER}(?: bis (?:um )?${UHR}${KEINE_EINHEIT})?`, 'g');
+  return [...text.matchAll(muster)].map((m) => ({ ab: m.index, bis: m.index + m[0].length }));
+}
+
 // ---------------------------------------------------------------------------
 // Tage
 // ---------------------------------------------------------------------------
@@ -203,7 +209,12 @@ function datum(heute, tag, monat, jahr) {
 }
 const naechster = (heute, wt, auchHeute = false) => { for (let i = auchHeute ? 0 : 1; i < 8; i += 1) { const iso = tagVerschieben(heute, i); if (wochentagVonIso(iso) === wt) return iso; } return heute; };
 const spanneTage = (von, bis) => { const r = []; for (let d = von; d <= bis && r.length < 60; d = tagVerschieben(d, 1)) r.push(d); return r; };
-const ferienTage = (heute) => { const f = ferienAm(heute) ?? FERIEN_NRW.find((x) => x.von > heute); return f ? spanneTage(f.von > heute ? f.von : heute, f.bis) : null; };
+/** Die Ferien, in denen wir sind, sonst die naechsten. Mit Namen ("Osterferien") genau die. */
+const ferienNamens = (heute, name) => (name ? FERIEN_NRW.find((x) => x.bis >= heute && x.name.toLowerCase().startsWith(name.toLowerCase())) : null) ?? ferienAm(heute) ?? FERIEN_NRW.find((x) => x.von > heute);
+const ferienTage = (heute, name) => { const f = ferienNamens(heute, name); return f ? spanneTage(f.von > heute ? f.von : heute, f.bis) : null; };
+/** Ein Zeitraum, der schon feststeht, reist als Marke im Text mit: "§2027-01-02,2027-01-03§", "§jede:mo,di§". */
+export const marke = ({ tage, jede }) => `§${jede ? `jede:${jede.join()}` : tage.join()}§`;
+const ausMarke = (m) => (m.startsWith('jede:') ? { tage: [], jede: m.slice(5).split(',') } : { tage: m.split(','), jede: null, ferien: true });
 
 const DATUM = `(\\d{1,2})\\.(?: ?(?:(\\d{1,2})\\.(?: ?(\\d{4}|\\d{2})(?! ?uhr))?|(${MONAT})(?: (\\d{4}))?))?`;
 const ausTreffer = (heute, m, i) => datum(heute, Number(m[i]), m[i + 1] ? Number(m[i + 1]) : m[i + 3] ? monatNr(m[i + 3]) : null, m[i + 2] ? Number(m[i + 2]) : m[i + 4] ? Number(m[i + 4]) : null);
@@ -211,10 +222,10 @@ const ausTreffer = (heute, m, i) => datum(heute, Number(m[i]), m[i + 1] ? Number
 /** Ein einzelner Tag. @returns {string|null} ISO */
 function nimmEinenTag(satz, heute) {
   let m;
-  if (satz.nimm('übermorgen')) return tagVerschieben(heute, 2);
+  if (satz.nimm('(?:ab |für |von )?übermorgen')) return tagVerschieben(heute, 2);
   if (satz.nimm('vorgestern')) return tagVerschieben(heute, -2);
-  if (satz.nimm('heute?|heutigen?|am heutigen tag')) return heute;
-  if (satz.nimm(/(?<![\p{L}\d])(?<!(?:am|jeden|guten|diesen|nächsten|frühen) )morgen(?![\p{L}])/iu)) return tagVerschieben(heute, 1);
+  if (satz.nimm('(?:ab |für |von )?heute?|heutigen?|am heutigen tag')) return heute;
+  if (satz.nimm(/(?<![\p{L}\d])(?<!(?:am|jeden|guten|diesen|nächsten|frühen) )(?:(?:ab|für|von) )?morgen(?![\p{L}])/iu)) return tagVerschieben(heute, 1);
   if (satz.nimm('gestern')) return tagVerschieben(heute, -1);
   if ((m = satz.nimm(`(?:(?:am|den|dem|vom|zum|für den|ab dem) )?(?:${TAG},? (?:de[nm] )?)?${DATUM}(?! ?(?:uhr|\\d))`))) { const d = ausTreffer(heute, m, 1); if (d) return d; }
   if ((m = satz.nimm(`(?:am |de[nr] )?(${TAG}) (?:der )?(?:nächste[rn]?|kommende[rn]?) woche|(?:nächste|kommende) woche (?:am |de[nr] )?(${TAG})`))) return tagVerschieben(montagDerWoche(heute), 7 + REIHE.indexOf(TAGE[(m[1] ?? m[2]).toLowerCase()]));
@@ -230,23 +241,33 @@ function nimmEinenTag(satz, heute) {
  */
 export function nimmTage(satz, heute) {
   let m;
+  if ((m = satz.nimm(/§([^§]+)§/u))) return ausMarke(m[1]);
+  if ((m = satz.nimm('jeden (morgen|vormittag|mittag|nachmittag|abend)'))) satz.t = ` jeden Tag${satz.t}${m[1].toLowerCase()}s `; // ein Tag und eine Tageszeit
   // Immer wieder
-  if (satz.nimm('(?:immer )?(?:jeden tag|täglich|an jedem tag)') && !satz.hat(`(?:nächsten|kommenden) \\d+ tage|\\d+ (?:tage|wochen)|diese woche|nächste woche|ferien|bis (?:zum )?(?:${TAG}|\\d+\\.)`)) return { tage: [], jede: [...REIHE] };
+  const ab = (r) => { satz.nimm('ab (?:heute|jetzt|sofort)'); const t = satz.hat(`ab (?:übermorgen|morgen|dem \\d|\\d+\\.|${TAG}|nächste[rn]? woche)`) ? (satz.nimm('ab nächste[rn]? woche') ? tagVerschieben(montagDerWoche(heute), 7) : nimmEinenTag(satz, heute)) : null; return t ? { ...r, ab: t } : r; };
+  if (satz.nimm('(?:immer )?(?:jeden (?:einzelnen )?tag|täglich|an jedem tag|alle tage)') && !satz.hat(`(?:nächsten|kommenden) \\d+ tage|\\d+ (?:tage|wochen)|diese woche|nächste woche|\\p{L}*ferien|bis (?:zum )?(?:${TAG}|\\d+\\.)`)) return ab({ tage: [], jede: [...REIHE] });
   if (satz.nimm('unter der woche|werktags|jeden schultag|an schultagen|jeden wochentag')) return { tage: [], jede: REIHE.slice(0, 5) };
   if (satz.nimm('jedes wochenende|immer am wochenende|an wochenenden')) return { tage: [], jede: ['sa', 'so'] };
   if ((m = satz.nimm(`(?:(?:immer|jeden|jede woche|nur noch|nur) )+(?:am |den )?(${TAG}s?(?:(?:,| und|, und| sowie)? (?:immer |jeden |am )?${TAG}s?)*)`) ?? satz.nimm(`(?:immer )?(${TAG}s(?:(?:,| und|, und)? ${TAG}s?)*)`))) {
-    return { tage: [], jede: REIHE.filter((t) => [...m[1].toLowerCase().matchAll(new RegExp(TAG, 'g'))].some((x) => TAGE[x[0]] === t)) };
+    return ab({ tage: [], jede: REIHE.filter((t) => [...m[1].toLowerCase().matchAll(new RegExp(TAG, 'g'))].some((x) => TAGE[x[0]] === t)) });
   }
   // Ferien. "Heute sind ja Ferien" ist nur eine Feststellung.
   satz.nimm('(?:heute|jetzt|wir|es) (?:sind|haben|ist) (?:ja |doch |gerade |noch |schon |jetzt )*ferien|(?:sind|haben) (?:heute |ja |doch |gerade |jetzt |wir )*ferien');
-  if (satz.nimm('(?:für |in |während |bis (?:zum )?ende |den rest )?(?:der |die |den |meine |meinen )?(?:ganzen |restlichen |kompletten |gesamten )?ferien(?:zeit|tage|tagen)?')) { const tage = ferienTage(heute); if (tage) return { tage, jede: null, ferien: true }; }
+  if ((m = satz.nimm('(?:von |ab )?(?:jetzt )?bis (?:zum |zu den |zur )?(ende |schluss )?(?:der |den |von den |meiner |die )?(\\p{L}*)ferien(ende)?(?: (?:vorbei|zu ende|aus|um|rum) sind)?'))) {
+    const f = ferienNamens(heute, m[2]); const von = nimmEinenTag(satz, heute) ?? heute; const z = f && (m[1] || m[3] || f.von <= heute ? f.bis : tagVerschieben(f.von, -1));
+    if (z && z >= von) return { tage: spanneTage(von, z), jede: null, ferien: true };
+  }
+  if ((m = satz.nimm('(?:für |in |während |über |den rest )*(?:der |die |den |meine |meinen )?(?:ganzen |ganze |restlichen |kompletten |gesamten |nächsten )?(\\p{L}*)ferien(?:zeit|tage|tagen)?'))) {
+    const tage = ferienTage(heute, m[1]); const von = satz.hat(`ab (?:übermorgen|morgen|${TAG}|dem \\d|\\d+\\.)`) ? nimmEinenTag(satz, heute) : null;
+    if (tage) return { tage: von ? tage.filter((d) => d >= von) : tage, jede: null, ferien: true };
+  }
   if ((m = satz.nimm('(heute|morgen) und (morgen|übermorgen)'))) return { tage: [tagVerschieben(heute, /heute/i.test(m[1]) ? 0 : 1), tagVerschieben(heute, /über/i.test(m[2]) ? 2 : 1)], jede: null };
   // Spannen
   if ((m = satz.nimm(`(?:vom|von dem|zwischen dem) ${DATUM} (?:bis|und) (?:zum |dem )?${DATUM}`))) {
     const ende = ausTreffer(heute, m, 6); const start = m[2] || m[4] ? ausTreffer(heute, m, 1) : ende && datum(heute, Number(m[1]), Number(ende.slice(5, 7)), Number(ende.slice(0, 4)));
     if (start && ende && start <= ende) return { tage: spanneTage(start, ende), jede: null };
   }
-  if ((m = satz.nimm(`von (${TAG}) bis (?:einschließlich )?(${TAG})`))) { const a = naechster(heute, TAGE[m[1].toLowerCase()], true); return { tage: spanneTage(a, naechster(a, TAGE[m[2].toLowerCase()])), jede: null }; }
+  if ((m = satz.nimm(`(?:von )?(${TAG}) bis (?:einschließlich |zum )?(${TAG})`))) { const a = naechster(heute, TAGE[m[1].toLowerCase()], true); return { tage: spanneTage(a, naechster(a, TAGE[m[2].toLowerCase()])), jede: null }; }
   if (satz.nimm('(?:für )?(?:die |den rest )?(?:nächste|kommende) (?:ganze )?woche(?! (?:am |de[nr] )?' + TAG + ')')) { const a = tagVerschieben(montagDerWoche(heute), 7); return { tage: spanneTage(a, tagVerschieben(a, 6)), jede: null }; }
   if (satz.nimm('(?:für )?(?:diese|die ganze|die restliche) woche|(?:den )?rest der woche')) return { tage: spanneTage(heute, tagVerschieben(montagDerWoche(heute), 6)), jede: null };
   if (satz.nimm('(?:für |am |übers |über das |dieses |das )*(?:ganze |nächste |kommende )?wochenende')) { const so = tagVerschieben(montagDerWoche(heute), 6); return { tage: [tagVerschieben(so, -1), so].filter((d) => d >= heute), jede: null }; }
@@ -273,7 +294,8 @@ const NAMEN = { mo: 'Montag', di: 'Dienstag', mi: 'Mittwoch', do: 'Donnerstag', 
 
 export const tagText = (iso, heute) => ({ [heute]: 'heute', [tagVerschieben(heute, 1)]: 'morgen', [tagVerschieben(heute, -1)]: 'gestern' }[iso] ?? `am ${LANG.format(ausIso(iso))}`);
 /** "heute", "vom 1. bis 6. Januar", "jeden Montag und Mittwoch" */
-export function wannText({ tage, jede }, heute) {
+export function wannText({ tage, jede, ab }, heute) {
+  if (jede && ab && ab > heute) return `ab ${tagText(ab, heute).replace(/^am /, '')} ${wannText({ jede }, heute)}`;
   if (jede) {
     if (jede.length === 7) return 'jeden Tag';
     if (jede.join() === 'mo,di,mi,do,fr') return 'von Montag bis Freitag';
@@ -326,9 +348,9 @@ export function finde(liste, text, name = (x) => x, ab = 0.55) {
 // ---------------------------------------------------------------------------
 
 /** "lerne ich Mathe" -> "Mathe lernen" */
-const VERBEN = { lerne: 'lernen', lern: 'lernen', lese: 'lesen', les: 'lesen', treffe: 'treffen', treff: 'treffen', spiele: 'spielen', spiel: 'spielen', schwimme: 'schwimmen', jogge: 'joggen', laufe: 'laufen', lauf: 'laufen', koche: 'kochen', esse: 'essen', schaue: 'schauen', schau: 'schauen', gucke: 'gucken', guck: 'gucken', 'übe': 'üben', zocke: 'zocken', trainiere: 'trainieren', putze: 'putzen', kaufe: 'kaufen', telefoniere: 'telefonieren', arbeite: 'arbeiten', besuche: 'besuchen', bastle: 'basteln', baue: 'bauen', schreibe: 'schreiben', zeichne: 'zeichnen', male: 'malen', meditiere: 'meditieren', chille: 'chillen', backe: 'backen', singe: 'singen', tanze: 'tanzen', programmiere: 'programmieren', wasche: 'waschen', fahre: 'fahren', fahr: 'fahren', 'räume': 'räumen', 'räum': 'räumen' };
+const VERBEN = { lerne: 'lernen', lern: 'lernen', lese: 'lesen', les: 'lesen', treffe: 'treffen', treff: 'treffen', spiele: 'spielen', spiel: 'spielen', schwimme: 'schwimmen', jogge: 'joggen', laufe: 'laufen', lauf: 'laufen', koche: 'kochen', esse: 'essen', schaue: 'schauen', schau: 'schauen', gucke: 'gucken', guck: 'gucken', 'übe': 'üben', zocke: 'zocken', trainiere: 'trainieren', putze: 'putzen', kaufe: 'kaufen', telefoniere: 'telefonieren', arbeite: 'arbeiten', besuche: 'besuchen', bastle: 'basteln', baue: 'bauen', schreibe: 'schreiben', zeichne: 'zeichnen', male: 'malen', meditiere: 'meditieren', chille: 'chillen', backe: 'backen', singe: 'singen', tanze: 'tanzen', programmiere: 'programmieren', wasche: 'waschen', fahre: 'fahren', fahr: 'fahren', dusche: 'duschen', 'frühstücke': 'frühstücken', dehne: 'dehnen', 'räume': 'räumen', 'räum': 'räumen' };
 const KANN = '(?:will|wollen|möchte|möchten|muss|müssen|soll|sollte|sollen|werde|werden|würde|kann|darf|habe|hab|haben|gehe|geh|gehen|mache|mach|machen|bin|hätte|wollte|brauche|tue)';
-const FLICK = '(?:bitte|mal|noch|auch|dann|danach|anschließend|also|ja|halt|eigentlich|gern|gerne|jetzt|einfach|so|doch|vielleicht|wieder|irgendwie|irgendwann|unbedingt|später|zuerst|erst|als erstes|als nächstes|nochmal|sozusagen|ähm|äh|quasi|außerdem)';
+const FLICK = '(?:bitte|mal|noch|auch|dann|danach|anschließend|also|ja|halt|eigentlich|gern|gerne|jetzt|einfach|so|doch|vielleicht|wieder|irgendwie|irgendwann|unbedingt|später|zuerst|erst|als erstes|als nächstes|nochmal|sozusagen|ähm|äh|quasi|außerdem|dafür|stattdessen|direkt|nur|immer|jeweils)';
 const BEFEHL = '(?:trage?|schreibe?|setze?|packe?|füge?|plane?|lege?|nimm|mache?|baue?|gib|tu|stelle?|erstelle?|notiere?|merke?|ergänze?|ändere?|speichere?|schiebe?)';
 
 export function titelAus(rest) {
@@ -342,7 +364,7 @@ export function titelAus(rest) {
   weg(`(?:ich|wir) (?:${FLICK} )*${KANN}|${KANN} (?:${FLICK} )*(?:ich|wir)`); weg(`^ ?${BEFEHL}(?: (?:mir|uns|da|dort|das|es|bitte|mal|noch|auch))*`);
   t = ` ${t.trim().replace(new RegExp(`^${BEFEHL}(?![\\p{L}])(?: (?:mir|uns|da|dort|das|bitte|mal|noch|auch)(?![\\p{L}]))*`, 'iu'), '').trim()} `;
   // Taetigkeitswort nach hinten: "treffe Freunde" -> "Freunde treffen"
-  let verb = '';
+  let verb = ''; t = t.replace(/^ (\p{Ll}+en) wir (.+) $/u, ' $2 $1 ');
   const m = new RegExp(`(?<![\\p{L}])(?:(?:ich|wir) )?(${Object.keys(VERBEN).join('|')})(?![\\p{L}])(?: (?:ich|wir|mich|uns)(?![\\p{L}]))?`, 'u').exec(t.replace(/^ (\p{L})/u, (x) => x.toLowerCase()));
   if (m) { verb = VERBEN[m[1]]; t = ` ${`${t.slice(0, m.index)} ${t.slice(m.index + m[0].length)}`.replace(/\s+/g, ' ').trim()} `; if (/^räum/.test(m[1]) && W('auf').test(t)) { verb = 'aufräumen'; weg('auf'); } }
   for (let i = 0; i < 8; i += 1) {

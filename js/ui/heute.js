@@ -16,7 +16,7 @@ import { merke, erinnere } from '../speicher.js';
 import { teileDesTages, mitLuecken } from '../logik/plan.js';
 
 import { blockStart, blockEnde, zuText, zuRohText, spanne, formatiereDatumLang, formatiereDauer, tagVerschieben, montagDerWoche, tageDazwischen, minutenImLogischenTag } from '../logik/zeit.js';
-import { setzeErledigt, istErledigt, darfAbhaken, zieleFuer, setzeZiel, autoAbhakenZieleBlock, uebernehmeOffeneZiele, schonGefeiert, markiereGefeiert } from '../logik/zustand.js';
+import { setzeErledigt, istErledigt, darfAbhaken, zieleFuer, setzeZiel, dauerzieleAm, beendeDauerziel, autoAbhakenZieleBlock, uebernehmeOffeneZiele, schonGefeiert, markiereGefeiert } from '../logik/zustand.js';
 import { fuegeAufgabeHinzu, aufgabenFuer, schalteAufgabe, loescheAufgabe, offeneVonGestern, uebernimmOffeneAufgaben } from '../logik/aufgaben.js';
 import { tagesBilanz, sollFeiern } from '../logik/tagesabschluss.js';
 import { istMeilenstein } from '../logik/streak.js';
@@ -142,13 +142,20 @@ export function tagesziele({ app, iso, istHeute, geaendert, bloecke, beiAenderun
       const naechste = [...liste.querySelectorAll('.feld')][i + 1];
       if (naechste) naechste.focus(); else eingabe.blur();
     });
-    const zeile = el('div', { class: `zeile ${z.erledigt ? 'fertig' : ''}` }, [el('span', { class: 'nummer', text: String(i + 1), 'aria-hidden': 'true' }), eingabe, s]);
+    const dauer = z.text.trim() ? dauerzieleAm(app.zustand, iso).find((d) => d.text === z.text) : null;
+    const zeile = el('div', { class: `zeile ${z.erledigt ? 'fertig' : ''}` }, [el('span', { class: 'nummer', text: String(i + 1), 'aria-hidden': 'true' }), eingabe, dauer ? wiederholt(app, dauer) : null, s]);
     return zeile;
   }));
   frische();
   beiAenderung.push(frische);
   return abschnitt(istHeute ? 'Meine 3 Tagesziele' : '3 Tagesziele', liste,
     offen ? pille(`${offen} von gestern`, () => app.setze(uebernehmeOffeneZiele(app.zustand, gestern, iso).zustand), { symbol: 'runter' }) : stand);
+}
+
+/** Das kleine Zeichen an einem Ziel, das von allein wiederkommt. Antippen: so lassen oder beenden. */
+function wiederholt(app, ziel) {
+  const tage = ziel.tage.length === 7 ? 'jeden Tag' : `immer ${ziel.tage.map((t) => KURZ[['mo', 'di', 'mi', 'do', 'fr', 'sa', 'so'].indexOf(t)]).join(', ')}`;
+  return el('button', { class: 'wiederholt', type: 'button', 'aria-label': `Kommt ${tage} wieder`, onclick: () => frage(ziel.text, `Dieses Ziel kommt von allein wieder, ${tage}${ziel.bis ? ` bis ${formatiereDatumLang(ziel.bis)}` : ''}.`, [{ text: 'So lassen', klasse: '' }, { text: 'Nicht mehr wiederholen', fn: () => app.setze(beendeDauerziel(app.zustand, app.heute(), ziel.id)) }]) }, [icon('wiederholen', 18, 1.9)]);
 }
 
 // ---------------------------------------------------------------------------

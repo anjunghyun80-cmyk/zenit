@@ -1,7 +1,7 @@
 // Was man so macht: wie lange es meistens dauert, wann es gut passt und wohin damit im
 // Tagesplan. So muss niemand eine Uhrzeit sagen. Dazu der Plan fuer Ferientage.
 
-import { neuerBlock, neueId, schaffePlatz, sortiereBloecke, mitLuecken } from './plan.js';
+import { neuerBlock, neueId, schaffePlatz, sortiereBloecke, mitLuecken, PLAN_ENDE_MIN } from './plan.js';
 import { holeTagesplan } from './snapshot.js';
 import { wechsleSchule } from './freieTage.js';
 import { merkePlanAenderung } from './zustand.js';
@@ -49,12 +49,12 @@ export function freieZeiten(bloecke) {
 }
 
 /** Wie ungern eine Minute davon wegfaellt. */
-const WERT = { weg: 0.3, routine: 1, sport: 1, essen: 1.6, kurs: 2, frei: 3, schule: 6, schlaf: 8 };
+const WERT = { weg: 0.3, routine: 1, sport: 1, essen: 3, kurs: 2, frei: 3, schule: 6, schlaf: 8 };
 /** Der Platz, an dem am wenigsten Wichtiges weichen muss. */
 function verdraenge(bloecke, dauer, von, bis) {
   let bester = null;
   for (let s = auf5(von); s + dauer <= bis; s += 5) {
-    const preis = bloecke.reduce((p, b) => p + (istFrei(b) ? 0 : Math.max(0, Math.min(blockEnde(b), s + dauer) - Math.max(blockStart(b), s)) * (/bett/i.test(b.titel) && blockStart(b) >= 1140 ? 4 : WERT[b.kategorie] ?? 1)), 0);
+    const preis = bloecke.reduce((p, b) => p + (istFrei(b) ? 0 : Math.max(0, Math.min(blockEnde(b), s + dauer) - Math.max(blockStart(b), s)) * (/bett/i.test(b.titel) && blockStart(b) >= 1140 ? 2.5 : WERT[b.kategorie] ?? 1)), 0);
     if (!bester || preis < bester.preis - 0.01) bester = { preis, start: s };
   }
   return bester && bester.preis <= dauer * 2.4 ? { start: bester.start, ende: bester.start + dauer, gekuerzt: false } : null;
@@ -74,7 +74,7 @@ export function findePlatz(bloecke, dauer, { von, bis, ab = 0, eng = false }) {
   const statt = verdraenge(bloecke, dauer, Math.max(von, ab), eng ? Math.max(bis, von + dauer) : bis);
   if (statt) return statt;
   const groesste = frei.map(([s, e]) => [auf5(Math.max(s, ab, 480)), Math.min(e, 1320)]).filter(([s, e]) => e - s >= Math.max(15, dauer / 2)).sort((a, b) => b[1] - b[0] - (a[1] - a[0]))[0];
-  return groesste ? { start: groesste[0], ende: groesste[1], gekuerzt: true } : null;
+  return groesste ? { start: groesste[0], ende: Math.min(groesste[1], groesste[0] + dauer), gekuerzt: groesste[1] - groesste[0] < dauer } : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -130,8 +130,44 @@ export function schlafeBis(bloecke, um) {
   const erster = routine.length ? blockStart(routine[0]) : um5;
   const neu = routine.map((b) => ({ ...b, start: zuRohText(blockStart(b) - erster + um5), ende: zuRohText(blockEnde(b) - erster + um5) }));
   if (um5 > 300) neu.unshift({ ...(schlaf ?? neuerBlock({ titel: 'Ausschlafen', kategorie: 'schlaf', abhakbar: false })), start: '05:00', ende: zuRohText(um5) });
-  for (const b of neu) rest = setzeEin(rest, b);
+  const schule = rest.find((b) => blockStart(b) < 720 && b.kategorie === 'schule' && /schule/i.test(b.titel)); // die Schule wartet nicht, der Weg dorthin auch nicht
+  const fest = schule ? rest.filter((b) => b === schule || (b.kategorie === 'weg' && blockEnde(b) === blockStart(schule))) : [];
+  for (const b of [...neu, ...fest]) rest = setzeEin(rest, b);
   return sortiereBloecke(rest);
+}
+
+/** Was morgens nach dem Aufstehen der Reihe nach dran ist: Bad, Fruehstueck, Morgensport. Ohne den Schlaf davor. */
+export function morgenroutine(bloecke) {
+  const r = [];
+  for (const b of sortiereBloecke(bloecke)) {
+    if (istSchlaf(b) && !r.length) continue;
+    if (blockStart(b) >= 780 || (r.length && blockStart(b) > blockEnde(r.at(-1)) + 5) || !(['routine', 'essen', 'sport'].includes(b.kategorie) || /ziel/i.test(b.titel))) break;
+    r.push(b);
+  }
+  return r;
+}
+
+/**
+ * "Den Rest weg": Uebrig bleiben die Morgenroutine, das Schlafen und was in behalte steht.
+ * @param {{ab?:number, behalte?:(b:object)=>boolean, routine?:boolean, essen?:boolean}} o  ab: was davor liegt, ist schon vorbei
+ */
+export function raeumeRest(bloecke, { ab = 0, behalte = () => false, routine = true, essen = false } = {}) {
+  const frueh = new Set(routine ? morgenroutine(bloecke).map((b) => b.id) : []);
+  return bloecke.filter((b) => blockStart(b) < ab || istSchlaf(b) || istBettzeit(b) || frueh.has(b.id) || behalte(b) || (essen && b.kategorie === 'essen'));
+}
+
+/** "Alles eine Stunde spaeter": Alles rueckt, auch das Zubettgehen. Die Schule wartet nicht. ohne: bleibt, wo es ist. */
+export function verschiebeAlles(bloecke, um, { ab = 0, ohne = () => false } = {}) {
+  const alle = sortiereBloecke(bloecke); const schule = (b) => b.kategorie === 'schule' && /schule/i.test(b.titel);
+  const fest = alle.filter((b) => blockStart(b) < ab || ohne(b) || (istSchlaf(b) && blockStart(b) < 720)); const rueckt = alle.filter((b) => !fest.includes(b) && !schule(b));
+  let r = fest;
+  for (const b of rueckt) {
+    const von = Math.max(300, blockStart(b) + um); const bis = istSchlaf(b) ? PLAN_ENDE_MIN : Math.min(PLAN_ENDE_MIN, blockEnde(b) + um);
+    if (bis - von >= 5) r = setzeEin(r, { ...b, start: zuRohText(von), ende: zuRohText(bis) });
+  }
+  for (const b of alle.filter((x) => schule(x) && !fest.includes(x))) r = setzeEin(r, b);
+  r = sortiereBloecke(r); const erster = r[0];
+  return um > 0 && ab <= 300 && erster && blockStart(erster) > 300 && blockStart(alle[0]) === 300 && !istSchlaf(erster) ? [neuerBlock({ titel: 'Ausschlafen', kategorie: 'schlaf', abhakbar: false, start: '05:00', ende: erster.start }), ...r] : r;
 }
 
 /** Ins Bett um: Bettfertig machen davor, Schlafen danach. */
