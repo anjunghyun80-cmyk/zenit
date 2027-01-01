@@ -3,21 +3,19 @@
 // der Cache. Eine neue Fassung der App bekommt eine neue Versionsnummer - dann
 // laedt das iPhone alles im Hintergrund frisch und die App startet einmal neu.
 
-const VERSION = 'zenit-11';
+const VERSION = 'zenit-12';
 
 const DATEIEN = [
   './', './index.html', './manifest.webmanifest', './css/zenit.css',
   './js/app.js', './js/speicher.js', './js/dateien.js',
   './js/daten/feiertagsdaten.js', './js/daten/kategorien.js', './js/daten/standardplan.js',
-  './js/logik/aufgaben.js', './js/logik/backup.js', './js/logik/feiertage.js', './js/logik/freieTage.js', './js/logik/farbe.js',
-  './js/logik/ics.js', './js/logik/jahresziele.js', './js/logik/plan.js', './js/logik/rad.js', './js/logik/snapshot.js', './js/logik/statistik.js',
-  './js/logik/streak.js', './js/logik/tagesabschluss.js', './js/logik/termine.js', './js/logik/timer.js', './js/logik/training.js',
+  './js/logik/assistent.js', './js/logik/aufgaben.js', './js/logik/backup.js', './js/logik/feiertage.js', './js/logik/freieTage.js', './js/logik/farbe.js',
+  './js/logik/ics.js', './js/logik/jahresziele.js', './js/logik/plan.js', './js/logik/rad.js', './js/logik/snapshot.js', './js/logik/sprache.js', './js/logik/statistik.js',
+  './js/logik/streak.js', './js/logik/taetigkeiten.js', './js/logik/tagesabschluss.js', './js/logik/termine.js', './js/logik/timer.js', './js/logik/training.js',
   './js/logik/woche.js', './js/logik/workout.js', './js/logik/zeit.js', './js/logik/zustand.js',
-  './js/ui/aussehen.js', './js/ui/bausteine.js', './js/ui/blockblatt.js', './js/ui/dom.js', './js/ui/einstellungen.js', './js/ui/farbkreis.js', './js/ui/feier.js',
-  './js/ui/fortschritt.js', './js/ui/gefuehl.js', './js/ui/held.js', './js/ui/heute.js', './js/ui/icons.js', './js/ui/kacheln.js', './js/ui/kalender.js', './js/ui/leben.js', './js/ui/medaille.js', './js/ui/rad.js', './js/ui/schulkarte.js', './js/ui/seide.js', './js/ui/symbole.js', './js/ui/timer.js', './js/ui/ton.js',
+  './js/ui/anlaesse.js', './js/ui/assistent.js', './js/ui/aussehen.js', './js/ui/bausteine.js', './js/ui/blockblatt.js', './js/ui/dom.js', './js/ui/einstellungen.js', './js/ui/farbkreis.js', './js/ui/feier.js',
+  './js/ui/fortschritt.js', './js/ui/gefuehl.js', './js/ui/held.js', './js/ui/heute.js', './js/ui/hoeren.js', './js/ui/icons.js', './js/ui/kacheln.js', './js/ui/kalender.js', './js/ui/klaenge.js', './js/ui/leben.js', './js/ui/medaille.js', './js/ui/rad.js', './js/ui/seide.js', './js/ui/symbole.js', './js/ui/timer.js', './js/ui/ton.js',
   './js/ui/training.js', './js/ui/uhr.js', './js/ui/wecker.js', './js/ui/wochenplan.js', './js/ui/zauber.js', './js/ui/ziele.js',
-  './bilder/uhr.webp', './bilder/kranz-0.webp', './bilder/kranz-1.webp', './bilder/kranz-2.webp', './bilder/kranz-3.webp', './bilder/kranz-4.webp', './bilder/kranz-5.webp', './bilder/kranz-schnell.webp',
-  './bilder/winter.webp', './bilder/fruehling.webp', './bilder/sommer.webp', './bilder/herbst.webp', './bilder/schule.webp',
   './icons/zenit-180.png', './icons/zenit-192.png', './icons/zenit-512.png',
 ];
 

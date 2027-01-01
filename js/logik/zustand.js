@@ -50,6 +50,8 @@ export const STANDARD_EINSTELLUNGEN = {
   /** Abhaken erst, wenn der Block begonnen hat. */
   erstAbStart: true,
   toeneAn: true,
+  /** Wie die kleinen Toene klingen: glas, holz, weich. */
+  klangArt: 'glas',
   /** Womit die App aufgeht: heute, kalender, ziele, training, timer. */
   startseite: 'heute',
   /** Was auf "Heute" ausgeblendet ist: woche, schule, hinweise, ziele, laufen, training, jahresziele, aufgaben. */

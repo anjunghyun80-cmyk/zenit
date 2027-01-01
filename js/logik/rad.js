@@ -38,12 +38,6 @@ export function mengenStufen(einheit, wert) {
 /** Womit das Rad anfaengt, wenn man die Einheit wechselt. */
 export const MENGE_START = { Wdh: 12, Sek: 30, Min: 10, m: 100, km: 1 };
 
-/** Haelt an jeder ganzen Zahl kurz fest und springt dazwischen schneller weiter: So fuehlt sich eine Raste an. */
-export function rasten(ort) {
-  const nah = Math.round(ort); const ab = ort - nah;
-  return nah + (Math.sign(ab) * (2 * Math.abs(ab)) ** 1.7) / 2;
-}
-
 export const tageImMonat = (jahr, monat) => new Date(Date.UTC(jahr, monat, 0)).getUTCDate();
 /** Datum aus drei Raedern. Den 31. Februar gibt es nicht: dann der letzte Tag des Monats. */
 export function datumAus(jahr, monat, tag) {

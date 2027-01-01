@@ -60,6 +60,9 @@ export function blockEnde(block) {
   return zuMinuten(block.ende);
 }
 
+/** "07:55 – 13:15", bleibt beim Umbrechen immer in einer Zeile zusammen. */
+export const spanne = (block) => `${zuText(blockStart(block))}\u00a0–\u2060\u00a0${zuText(blockEnde(block))}`;
+
 /** Dauer eines Blocks in Minuten. */
 export function blockDauer(block) {
   return blockEnde(block) - blockStart(block);

@@ -6,7 +6,7 @@ import { zeigtHeute } from './heute.js';
 import { wochenplan, fuegeWocheEin } from './wochenplan.js';
 import { sheet, gruppe, gruppenTitel, formzeile, schalter, segment, chips, zeile, fuss, frage, knopf } from './bausteine.js';
 import { pflegeWach, wachBleibenMoeglich } from './wecker.js';
-import { starteKlingeln, stoppeKlingeln, KLANG_WAHL } from './ton.js';
+import { starteKlingeln, stoppeKlingeln, KLANG_WAHL, KLANGARTEN, klang } from './ton.js';
 import { setzeEinstellung, merkeKalenderExport, kalenderVeraltet, leererZustand } from '../logik/zustand.js';
 import { VORLAUF_WAHL } from '../logik/timer.js';
 import { erzeugeBackup, backupDateiname, leseBackup } from '../logik/backup.js';
@@ -35,6 +35,7 @@ export function oeffneEinstellungen(app) {
 
   const abhaken = () => sheet('Schalter und Töne', () => [
     gruppe([an('Erst abhaken, wenn es losgeht', 'erstAbStart'), formzeile('Schalter in meiner Farbe', schalter({ an: app.schalterfarbe(), name: 'Schalter in meiner Farbe statt Grün', beiWechsel: app.setzeSchalterfarbe })), an('Kleine Töne', 'toeneAn')]),
+    el('div', {}, [gruppenTitel('Klang'), segment(KLANGARTEN, e().klangArt, (w) => { setze('klangArt', w); setTimeout(() => klang('verstanden'), 60); }), fuss('Jeder Knopf klingt anders, je nachdem, was er tut und wo er steht.')]),
   ]);
   const heute = () => sheet('Heute-Seite', () => [
     el('div', {}, [gruppenTitel('Das steht auf Heute'), gruppe([['woche', 'Wochenleiste'], ['schule', 'Schule mit Schalter'], ['hinweise', 'Ferien, Feiertage, Termine'], ['ziele', '3 Tagesziele'], ['laufen', 'Laufen'], ['training', 'Training'], ['jahresziele', 'Jahresziele'], ['aufgaben', 'Aufgaben']]

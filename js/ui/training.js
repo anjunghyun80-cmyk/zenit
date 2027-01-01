@@ -6,7 +6,7 @@
 import { el } from './dom.js';
 import { icon } from './icons.js';
 import { schalter, markiere, abschnitt, gruppe, zeile, rund, pille, sheet, feld, wachsfeld, chips, knopf, wischbar, gruppenTitel, segment, ring, titelzeile, klappteil, vonText } from './bausteine.js';
-import { tick, klick } from './ton.js';
+import { tick, klick, klang } from './ton.js';
 import { konfetti, feuerwerk } from './feier.js';
 import { zahl } from './leben.js';
 import { raeder, zahlrad, dauerrad, tagesrad, tagName, radzeile, zeitpaar } from './rad.js';
@@ -137,7 +137,7 @@ function packliste({ app, iso }, workouts) {
   const zeilen = teile.map((a) => {
     const z = el('button', { class: `zeile ${an(a) ? 'fertig' : ''}`, type: 'button', role: 'checkbox', 'aria-checked': String(an(a)), onclick: () => {
       app.setze(schalteAusruestung(app.zustand, iso, a.id), { still: true });
-      if (an(a)) tick(); else klick();
+      if (an(a)) tick(); else klang('zurueck');
       markiere(z, an(a));
       z.setAttribute('aria-checked', String(an(a)));
       frische();

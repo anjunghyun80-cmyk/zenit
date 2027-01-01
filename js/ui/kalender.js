@@ -4,8 +4,7 @@
 import { el } from './dom.js';
 import { abschnitt, gruppe, zeile, rund, pille, sheet, feld, formzeile, chips, schalter, knopf, beiWischen, wischbar, gruppenTitel, segment, titelzeile } from './bausteine.js';
 import { radzeile, uhrzeitrad, datumsrad } from './rad.js';
-import { TERMIN_SYMBOLE } from './symbole.js';
-import { ferienbild } from './schulkarte.js';
+import { TERMIN_SYMBOLE, ferienSymbol } from './symbole.js';
 import { zuIso, ausIso, tagVerschieben, tageDazwischen, formatiereDatumLang, formatiereDatumMittel } from '../logik/zeit.js';
 import { feiertageAm, ferienAm, naechsteFeiertage } from '../logik/feiertage.js';
 import { TERMIN_ARTEN, neuerTermin, pruefeTermin, speichereTermin, loescheTermin, termineAm, kommendeTermine, alleTermine } from '../logik/termine.js';
@@ -107,7 +106,7 @@ function tagesdetail(app, neuZeichnen) {
   for (const f of feiertageAm(iso, optionen(app))) {
     zeilen.push(zeile({ symbol: 'stern', titel: f.name, wert: landName(f) }));
   }
-  if (ferien) zeilen.push(zeile({ bild: ferienbild(ferien.name, 44), titel: ferien.name, wert: `bis ${ausIso(ferien.bis).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })}` }));
+  if (ferien) zeilen.push(zeile({ symbol: ferienSymbol(ferien.name), titel: ferien.name, wert: `bis ${ausIso(ferien.bis).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })}` }));
   for (const t of termineAm(app.zustand, iso)) {
     const original = alleTermine(app.zustand).find((x) => x.id === t.id);
     const z = zeile({ symbol: TERMIN_SYMBOLE[t.art], titel: t.titel, unter: [TERMIN_ARTEN[t.art].name, t.alter ? `wird ${t.alter}` : '', t.uhrzeit ? `${t.uhrzeit} Uhr` : '', t.notiz].filter(Boolean).join(', '), pfeil: true, onclick: () => terminBlatt(app, original) });

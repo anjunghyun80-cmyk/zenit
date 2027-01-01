@@ -1,28 +1,24 @@
-// Die Heute-Seite: was gerade laeuft (held.js), Ferien und Schule (schulkarte.js), 3 Ziele, vier Kacheln, der Plan mit Aufgaben.
+// Die Heute-Seite: was gerade laeuft (held.js), Ferien und Schule (anlaesse.js), 3 Ziele, vier Kacheln, der Plan mit Aufgaben.
 
 import { el } from './dom.js';
 import { icon } from './icons.js';
 import { schalter, markiere, abschnitt, gruppe, zeile, rund, pille, feld, wachsfeld, wischbar, beiWischen, ring, titelzeile, klappteil, vonText, frage } from './bausteine.js';
 import { blockBlatt, loescheBlockMitFrage } from './blockblatt.js';
 import { wochenplan, wocheFehlt } from './wochenplan.js';
-import { landName } from './kalender.js';
 import { fortschrittBlatt, tagesSerie } from './fortschritt.js';
 import { oeffneEinstellungen } from './einstellungen.js';
 import { kacheln } from './kacheln.js';
 import { feiere } from './feier.js';
 import { zeigeMedaille } from './medaille.js';
 import { held } from './held.js';
-import { schulkarte, spanne } from './schulkarte.js';
-import { TERMIN_SYMBOLE } from './symbole.js';
+import { anlaesse } from './anlaesse.js';
 import { merke, erinnere } from '../speicher.js';
 import { teileDesTages, mitLuecken } from '../logik/plan.js';
 
-import { blockStart, blockEnde, zuText, zuRohText, formatiereDatumLang, formatiereDauer, tagVerschieben, montagDerWoche, tageDazwischen, minutenImLogischenTag } from '../logik/zeit.js';
+import { blockStart, blockEnde, zuText, zuRohText, spanne, formatiereDatumLang, formatiereDauer, tagVerschieben, montagDerWoche, tageDazwischen, minutenImLogischenTag } from '../logik/zeit.js';
 import { setzeErledigt, istErledigt, darfAbhaken, zieleFuer, setzeZiel, autoAbhakenZieleBlock, uebernehmeOffeneZiele, schonGefeiert, markiereGefeiert } from '../logik/zustand.js';
 import { fuegeAufgabeHinzu, aufgabenFuer, schalteAufgabe, loescheAufgabe, offeneVonGestern, uebernimmOffeneAufgaben } from '../logik/aufgaben.js';
 import { tagesBilanz, sollFeiern } from '../logik/tagesabschluss.js';
-import { feiertageAm } from '../logik/feiertage.js';
-import { termineAm } from '../logik/termine.js';
 import { istMeilenstein } from '../logik/streak.js';
 
 const KURZ = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
@@ -63,7 +59,7 @@ export function seiteHeute(app) {
   return el('div', {}, [
     titelzeile(tagesName(iso, heute), formatiereDatumLang(iso), [serieKnopf(ctx), rund('zahnrad', 'Einstellungen', () => oeffneEinstellungen(app))]),
     el('div', { class: 'spalten' }, [
-      el('div', { class: 'spalte' }, [wenn('woche', streifen), held(ctx, (tag) => wechsleTag(app, tag)), wocheFehlt(app), schulkarte(ctx, { zeigt: (name) => zeigtHeute(app, name) }), wenn('hinweise', hinweise), wenn('ziele', tagesziele), kacheln(ctx, (name) => zeigtHeute(app, name))]),
+      el('div', { class: 'spalte' }, [wenn('woche', streifen), held(ctx, (tag) => wechsleTag(app, tag)), wocheFehlt(app), anlaesse(ctx, (name) => zeigtHeute(app, name)), wenn('ziele', tagesziele), kacheln(ctx, (name) => zeigtHeute(app, name))]),
       el('div', { class: 'spalte' }, [plan(ctx)]),
     ]),
   ]);
@@ -112,24 +108,6 @@ function streifen({ app, iso, heute, beiAenderung }) {
   beiAenderung.push(frische);
   beiWischen(huelle, (r) => wechsleTag(app, tagVerschieben(iso, r * 7)));
   return huelle;
-}
-
-// ---------------------------------------------------------------------------
-// Hinweise: Feiertage und Geburtstage (die Ferien stehen in schulkarte.js)
-// ---------------------------------------------------------------------------
-
-/** Eine schmale Zeile pro Anlass: was es ist, rechts das Wichtigste dazu. */
-function hinweise({ app, iso }) {
-  const e = app.zustand.einstellungen;
-  const anlass = (symbol, titel, wert) => el('div', { class: 'zeile' }, [icon(symbol, 20, 2.1), el('span', { class: 'zeile-text' }, [el('b', { text: titel })]), el('span', { class: 'wert', text: wert })]);
-  // Feiern beide Laender dasselbe (Neujahr), reicht eine Zeile.
-  const feste = new Map();
-  for (const f of feiertageAm(iso, { de: e.feiertageDE, kr: e.feiertageKR })) feste.set(f.name, [...(feste.get(f.name) ?? []), landName(f)].filter(Boolean));
-  const alle = [
-    ...termineAm(app.zustand, iso).map((t) => anlass(TERMIN_SYMBOLE[t.art], t.titel, t.uhrzeit ? `${t.uhrzeit} Uhr` : t.alter ? `wird ${t.alter}` : '')),
-    ...[...feste].map(([name, laender]) => anlass('stern', name, laender.join(' und '))),
-  ];
-  return alle.length ? el('div', { class: 'auf' }, [gruppe(alle, 'hinweise')]) : null;
 }
 
 // ---------------------------------------------------------------------------

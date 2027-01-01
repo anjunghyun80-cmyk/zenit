@@ -3,7 +3,7 @@
 
 import { el, id, svgEl } from './dom.js';
 import { icon } from './icons.js';
-import { tick, klick } from './ton.js';
+import { tick, klick, klang } from './ton.js';
 import { funken, istUnten } from './leben.js';
 import { energie } from './zauber.js';
 import { fuehlbar } from './gefuehl.js';
@@ -40,10 +40,11 @@ export function schalter(o) {
     huelle.classList.remove('schuettelt');
     void huelle.offsetWidth; // Animation neu starten
     huelle.classList.add('schuettelt');
+    klang('gesperrt');
     toast(huelle.gesperrt);
   });
   eingabe.addEventListener('change', () => {
-    if (!o.stumm) { if (eingabe.checked) tick(); else klick(); }
+    if (!o.stumm) { if (eingabe.checked) tick(); else klang('zurueck'); }
     o.beiWechsel(eingabe.checked);
   });
   return huelle;
@@ -112,9 +113,9 @@ export function klappteil(name, kinder, { offen = false, beiKlapp, unter = null 
 export const vonText = (fertig, gesamt) => (gesamt && fertig === gesamt ? ['Fertig', true] : [`${fertig} von ${gesamt}`]);
 
 /** Allgemeine Zeile. Mit onclick wird sie ein Knopf. */
-export function zeile({ symbol, bild, titel, unter, wert, hinten, onclick, klasse = '', pfeil }) {
+export function zeile({ symbol, titel, unter, wert, hinten, onclick, klasse = '', pfeil }) {
   return el(onclick ? 'button' : 'div', { class: `zeile ${klasse}`, type: onclick ? 'button' : null, onclick }, [
-    bild ?? (symbol ? el('span', { class: 'symbolfeld' }, [icon(symbol, 19)]) : null),
+    symbol ? el('span', { class: 'symbolfeld' }, [icon(symbol, 19)]) : null,
     el('span', { class: 'zeile-text' }, [el('b', { text: titel }), unter ? el('span', { text: unter }) : null]),
     wert ? el('span', { class: 'wert zahl', text: wert }) : null,
     hinten,

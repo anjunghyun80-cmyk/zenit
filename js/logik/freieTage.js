@@ -3,7 +3,7 @@
 
 import { istSchulfrei } from './feiertage.js';
 import { schaffePlatz, sortiereBloecke } from './plan.js';
-import { wochentagVonIso, tagVerschieben } from './zeit.js';
+import { wochentagVonIso } from './zeit.js';
 
 const SCHUL_KATEGORIEN = ['schule', 'weg', 'routine', 'frei'];
 const SCHUL_TITEL = [
@@ -99,13 +99,4 @@ export function schulzeit(zustand, iso) {
   const kern = schule.filter((b) => klein(b.titel) === 'schule');
   const sortiert = sortiereBloecke(kern.length ? kern : schule);
   return sortiert.length ? { start: sortiert[0].start, ende: sortiert.at(-1).ende } : null;
-}
-
-/** Der erste Tag nach diesem Datum, an dem von selbst wieder Schule ist - oder null. */
-export function naechsterSchultag(zustand, iso) {
-  for (let i = 1; i <= 70; i += 1) {
-    const tag = tagVerschieben(iso, i);
-    if (schulbloecke(eigenerPlan(zustand, tag)).length && !istSchulfrei(tag)) return tag;
-  }
-  return null;
 }

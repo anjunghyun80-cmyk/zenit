@@ -25,11 +25,12 @@ import { seiteKalender } from './ui/kalender.js';
 import { seiteZiele } from './ui/ziele.js';
 import { seiteTraining } from './ui/training.js';
 import { seiteTimer } from './ui/timer.js';
-import { ladeUhr } from './ui/uhr.js';
 import { pruefeWecker, inselText, pflegeWach, eigenerTimer, beiTimerWechsel } from './ui/wecker.js';
-import { freischalten, bereiteTonVor, toeneNur, klingeltonAus, klick } from './ui/ton.js';
+import { freischalten, bereiteTonVor, toeneNur, klingeltonAus, klang } from './ui/ton.js';
+import { starteKlaenge } from './ui/klaenge.js';
 import { willkommen } from './ui/einstellungen.js';
 import { wocheIstDa } from './ui/wochenplan.js';
+import { starteAssistent } from './ui/assistent.js';
 
 const SEITEN = [
   { name: 'heute', titel: 'Heute', symbol: 'heute', bau: seiteHeute },
@@ -144,9 +145,9 @@ const platz = (name) => SEITEN.findIndex((s) => s.name === name);
 function zeichneTabs() {
   const leiste = id('tabs');
   if (!leiste.firstChild) {
-    leiste.append(el('i'), ...SEITEN.map((s) => fuehlbar(el('button', { class: 'tab', type: 'button', dataset: { seite: s.name }, onclick: () => { klick(); tippeTab(s.name); } }, [icon(s.symbol, 25, 1.8), el('span', { text: s.titel })]))));
+    leiste.append(el('i'), ...SEITEN.map((s) => fuehlbar(el('button', { class: 'tab', type: 'button', dataset: { seite: s.name }, onclick: () => tippeTab(s.name) }, [icon(s.symbol, 25, 1.8), el('span', { text: s.titel })]))));
     macheGleitend(leiste, leiste.firstChild, SEITEN.length, {
-      beiNah: (i) => { klick(); ruck(); markiereTab(SEITEN[i].name); },
+      beiNah: (i) => { klang(SEITEN[i].name); ruck(); markiereTab(SEITEN[i].name); },
       beiWahl: (i) => { if (i >= 0 && SEITEN[i].name !== app.seite) tippeTab(SEITEN[i].name); else zeichneTabs(); },
     });
   }
@@ -332,7 +333,8 @@ function start() {
   app.setzeFarbe(app.farbe());
   app.setzeThema(app.thema());
   app.setzeSchalterfarbe(app.schalterfarbe());
-  toeneNur(() => app.zustand.einstellungen.toeneAn !== false);
+  toeneNur(() => app.zustand.einstellungen.toeneAn !== false, () => app.zustand.einstellungen.klangArt);
+  starteKlaenge();
   klingeltonAus(() => ({ art: app.zustand.einstellungen.klingelton, laut: { leise: 0.35, laut: 1.9 }[app.zustand.einstellungen.klingelLaut] ?? 1 }));
   for (const art of ['pointerdown', 'touchend', 'keydown']) document.addEventListener(art, freischalten, { passive: true });
   id('insel').addEventListener('click', () => app.geheZu('timer'));
@@ -344,6 +346,7 @@ function start() {
   beendeStart(() => { if (woche !== null) wocheIstDa(app, woche); else if (erstesMal) willkommen(app); else if (geladen.herkunft === 'mein-tag') toast('Deine Daten aus „Mein Tag“ sind da.', 3600); });
 
   starteGefuehl();
+  starteAssistent(app);
   starteScrollen();
   starteNeigen();
   starteSeide();
@@ -376,7 +379,7 @@ function beendeStart(danach) {
     // einem Finger ein und springt dann zur App auf.
     schirm.classList.add('weg');
     setTimeout(() => { schirm.classList.add('offen'); belebe(inhalt.firstChild, { von: 'tiefe' }); }, ruhig ? 0 : amHandy ? 230 : 70);
-    setTimeout(() => { schirm.remove(); danach(); setTimeout(() => { bereiteTonVor(); ladeUhr().catch(() => {}); }, 600); }, ruhig ? 60 : amHandy ? 760 : 1050);
+    setTimeout(() => { schirm.remove(); danach(); setTimeout(bereiteTonVor, 600); }, ruhig ? 60 : amHandy ? 760 : 1050);
   }, rest);
 }
 
