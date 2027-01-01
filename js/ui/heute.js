@@ -1,4 +1,4 @@
-// Die Heute-Seite: was gerade laeuft, 3 Ziele, vier Kacheln, der Plan mit Aufgaben.
+// Die Heute-Seite: was gerade laeuft (held.js), Ferien und Schule (schulkarte.js), 3 Ziele, vier Kacheln, der Plan mit Aufgaben.
 
 import { el } from './dom.js';
 import { icon } from './icons.js';
@@ -11,20 +11,17 @@ import { oeffneEinstellungen } from './einstellungen.js';
 import { kacheln } from './kacheln.js';
 import { feiere } from './feier.js';
 import { zeigeMedaille } from './medaille.js';
-import { rolle, funken } from './leben.js';
-import { energie } from './zauber.js';
+import { held } from './held.js';
+import { schulkarte, spanne } from './schulkarte.js';
 import { TERMIN_SYMBOLE } from './symbole.js';
 import { merke, erinnere } from '../speicher.js';
-import { teileDesTages } from '../logik/plan.js';
+import { teileDesTages, mitLuecken } from '../logik/plan.js';
 
-import { blockStart, blockEnde, zuText, formatiereDatumLang, tagVerschieben, montagDerWoche, findeJetztUndNaechstes, tageDazwischen, minutenImLogischenTag, ausIso } from '../logik/zeit.js';
-import { countdownText, uhrzeitText, zeitpunkt } from '../logik/timer.js';
+import { blockStart, blockEnde, zuText, zuRohText, formatiereDatumLang, formatiereDauer, tagVerschieben, montagDerWoche, tageDazwischen, minutenImLogischenTag } from '../logik/zeit.js';
 import { setzeErledigt, istErledigt, darfAbhaken, zieleFuer, setzeZiel, autoAbhakenZieleBlock, uebernehmeOffeneZiele, schonGefeiert, markiereGefeiert } from '../logik/zustand.js';
 import { fuegeAufgabeHinzu, aufgabenFuer, schalteAufgabe, loescheAufgabe, offeneVonGestern, uebernimmOffeneAufgaben } from '../logik/aufgaben.js';
 import { tagesBilanz, sollFeiern } from '../logik/tagesabschluss.js';
-import { feiertageAm, ferienAm, istSchulfrei } from '../logik/feiertage.js';
-import { setzeSchultagTrotzdem } from '../logik/freieTage.js';
-import { frischeHeuteAuf } from '../logik/snapshot.js';
+import { feiertageAm } from '../logik/feiertage.js';
 import { termineAm } from '../logik/termine.js';
 import { istMeilenstein } from '../logik/streak.js';
 
@@ -66,7 +63,7 @@ export function seiteHeute(app) {
   return el('div', {}, [
     titelzeile(tagesName(iso, heute), formatiereDatumLang(iso), [serieKnopf(ctx), rund('zahnrad', 'Einstellungen', () => oeffneEinstellungen(app))]),
     el('div', { class: 'spalten' }, [
-      el('div', { class: 'spalte' }, [wenn('woche', streifen), held(ctx), wocheFehlt(app), wenn('hinweise', hinweise), wenn('ziele', tagesziele), kacheln(ctx, (name) => zeigtHeute(app, name))]),
+      el('div', { class: 'spalte' }, [wenn('woche', streifen), held(ctx, (tag) => wechsleTag(app, tag)), wocheFehlt(app), schulkarte(ctx, { zeigt: (name) => zeigtHeute(app, name) }), wenn('hinweise', hinweise), wenn('ziele', tagesziele), kacheln(ctx, (name) => zeigtHeute(app, name))]),
       el('div', { class: 'spalte' }, [plan(ctx)]),
     ]),
   ]);
@@ -118,96 +115,20 @@ function streifen({ app, iso, heute, beiAenderung }) {
 }
 
 // ---------------------------------------------------------------------------
-// Held-Karte: was gerade laeuft und wie weit der Tag ist
+// Hinweise: Feiertage und Geburtstage (die Ferien stehen in schulkarte.js)
 // ---------------------------------------------------------------------------
-
-function held(ctx) {
-  const { app, iso, istHeute, bloecke, beiAenderung, beiSekunde } = ctx;
-  const abhakbar = bloecke.filter((b) => b.abhakbar);
-  const links = el('span');
-  const was = el('h2');
-  const uhr = el('div', { class: 'riesig', role: istHeute ? 'timer' : null });
-  const leiste = el('div', { class: 'tagesleiste', role: 'img' }, abhakbar.map((b) => el('i', { dataset: { block: b.id }, style: { '--d': String(Math.max(15, blockEnde(b) - blockStart(b))) } })));
-  const stand = el('b');
-  const danach = el('span', { class: 'leise' });
-  const haken = el('span');
-  const karte = el('header', { class: 'held neig' }, [
-    el('div', { class: 'held-oben' }, [links]), was, uhr, leiste,
-    el('div', { class: 'held-unten' }, [el('div', {}, [stand, danach]), haken]),
-  ]);
-  let laufend = null;
-
-  const frische = (jetzt = app.jetzt()) => {
-    laufend = istHeute ? findeJetztUndNaechstes(app.bloecke, jetzt) : null;
-    const { aktuell, aktuellTag, naechster } = laufend ?? {};
-    const bilanz = tagesBilanz(app.tagDaten(iso));
-    [...leiste.children].forEach((s, i) => {
-      s.classList.toggle('fertig', istErledigt(app.zustand, iso, abhakbar[i].id));
-      s.classList.toggle('jetzt', aktuell?.id === abhakbar[i].id && aktuellTag === iso);
-    });
-    leiste.setAttribute('aria-label', `${bilanz.fertig} von ${bilanz.gesamt} erledigt`);
-    stand.textContent = bilanz.gesamt ? `${bilanz.fertig} von ${bilanz.gesamt} erledigt` : 'Nichts abzuhaken';
-    haken.replaceChildren();
-
-    if (!istHeute) {
-      links.textContent = iso > app.heute() ? 'Geplant' : 'Rückblick';
-      was.textContent = iso > app.heute() ? `${bloecke.length} Blöcke im Plan` : 'So lief der Tag';
-      rolle(uhr, `${bilanz.prozent} %`);
-      danach.textContent = '';
-      return;
-    }
-    if (aktuell) {
-      links.textContent = `Jetzt, bis ${zuText(blockEnde(aktuell))} Uhr`;
-      was.textContent = aktuell.titel;
-      danach.textContent = naechster ? `Danach ${naechster.titel}, ${zuText(blockStart(naechster))}` : 'Danach nichts mehr';
-      if (aktuell.abhakbar && aktuellTag === iso) {
-        haken.append(schalter({ an: istErledigt(app.zustand, iso, aktuell.id), name: `${aktuell.titel} erledigt`, beiWechsel: (an) => { if (an) { funken(haken); energie(haken, aktuell.id); } ctx.geaendert(setzeErledigt(app.zustand, iso, aktuell.id, an)); } }));
-      }
-    } else {
-      links.textContent = naechster ? `Als Nächstes um ${zuText(blockStart(naechster))} Uhr` : 'Fertig für heute';
-      was.textContent = naechster?.titel ?? 'Nichts mehr geplant';
-      danach.textContent = '';
-    }
-    sekunde(jetzt);
-  };
-
-  const sekunde = (jetzt) => {
-    if (!istHeute) return;
-    const { aktuell, aktuellTag, naechster, naechsterTag } = laufend;
-    const bis = aktuell ? zeitpunkt(aktuellTag, blockEnde(aktuell)) : naechster ? zeitpunkt(naechsterTag ?? iso, blockStart(naechster)) : null;
-    const text = bis ? countdownText(bis - jetzt.getTime()) : uhrzeitText(jetzt.getTime());
-    rolle(uhr, text);
-    uhr.classList.toggle('lang', text.length > 5);
-  };
-
-  beiAenderung.push(() => frische());
-  beiSekunde.push((jetzt, neueMinute) => { if (neueMinute) frische(jetzt); else sekunde(jetzt); });
-  beiWischen(karte, (r) => wechsleTag(app, tagVerschieben(iso, r)));
-  frische();
-  return el('div', { class: 'auf' }, [karte]);
-}
-
-// ---------------------------------------------------------------------------
-// Hinweise: Ferien, Feiertage, Geburtstage
-// ---------------------------------------------------------------------------
-
-const imSchulfrei = (app, iso) => {
-  const frei = istSchulfrei(iso);
-  const wochentag = new Date(`${iso}T12:00`).getDay();
-  return frei && app.zustand.einstellungen.ferienBeachten !== false && wochentag >= 1 && wochentag <= 5 ? frei : null;
-};
 
 /** Eine schmale Zeile pro Anlass: was es ist, rechts das Wichtigste dazu. */
 function hinweise({ app, iso }) {
   const e = app.zustand.einstellungen;
   const anlass = (symbol, titel, wert) => el('div', { class: 'zeile' }, [icon(symbol, 20, 2.1), el('span', { class: 'zeile-text' }, [el('b', { text: titel })]), el('span', { class: 'wert', text: wert })]);
-  const ferien = e.ferienBeachten === false ? null : ferienAm(iso);
+  // Feiern beide Laender dasselbe (Neujahr), reicht eine Zeile.
+  const feste = new Map();
+  for (const f of feiertageAm(iso, { de: e.feiertageDE, kr: e.feiertageKR })) feste.set(f.name, [...(feste.get(f.name) ?? []), landName(f)].filter(Boolean));
   const alle = [
     ...termineAm(app.zustand, iso).map((t) => anlass(TERMIN_SYMBOLE[t.art], t.titel, t.uhrzeit ? `${t.uhrzeit} Uhr` : t.alter ? `wird ${t.alter}` : '')),
-    ...feiertageAm(iso, { de: e.feiertageDE, kr: e.feiertageKR }).map((f) => anlass('stern', f.name, landName(f))),
-    // Das Enddatum statt "noch 14 Tage": Das klang, als waeren die Ferien erst in 14 Tagen.
-    ferien ? anlass('frei', ferien.name, iso === ferien.bis ? 'letzter Tag' : `bis ${ausIso(ferien.bis).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}`) : null,
-  ].filter(Boolean);
+    ...[...feste].map(([name, laender]) => anlass('stern', name, laender.join(' und '))),
+  ];
   return alle.length ? el('div', { class: 'auf' }, [gruppe(alle, 'hinweise')]) : null;
 }
 
@@ -258,7 +179,7 @@ export function tagesziele({ app, iso, istHeute, geaendert, bloecke, beiAenderun
 
 function plan(ctx) {
   const { app, iso, istHeute, bloecke, beiAenderung, beiSekunde, geaendert } = ctx;
-  const teile = teileDesTages(bloecke);
+  const teile = teileDesTages(mitLuecken(bloecke)); // ohne Loecher: Auch freie Zeit steht mit von und bis da
   const zeilen = [];
 
   // Aufgeklappt ist, was gerade dran ist, und die Morgenroutine, solange sie nicht fertig
@@ -272,33 +193,49 @@ function plan(ctx) {
 
   const merkeKlapp = (name) => ({ offen: app.planOffen.teile.has(name), beiKlapp: (an) => { if (an) app.planOffen.teile.add(name); else app.planOffen.teile.delete(name); } });
 
+  const zeitfeld = (b) => el('span', { class: 'uhr' }, [el('b', { text: zuText(blockStart(b)) }), el('span', { text: zuText(blockEnde(b)) })]);
+
+  /** Freie Zeit: antippen legt dort einen Block an. */
+  const baueFrei = (b) => {
+    const [von, bis] = [Math.max(blockStart(b), istHeute ? Math.min(Math.ceil(minutenImLogischenTag(app.jetzt()) / 15) * 15, blockEnde(b) - 10) : 0), blockEnde(b)];
+    const mehr = el('span', { text: formatiereDauer(blockEnde(b) - blockStart(b)) });
+    const zeile = el('button', { class: 'zeile still freizeit', type: 'button', dataset: { block: b.id }, 'aria-label': `Frei von ${spanne(b)}, Block hinzufügen`, onclick: () => blockBlatt(app, iso, null, { zeiten: { start: zuRohText(von), ende: zuRohText(Math.min(bis, von + 60)) } }) },
+      [zeitfeld(b), el('span', { class: 'strich' }), el('span', { class: 'zeile-text' }, [el('b', { text: 'Frei' }), mehr]), icon('plus', 20, 2.1)]);
+    zeilen.push({ b, zeile, mehr, s: null });
+    return zeile;
+  };
+
   const baue = (b) => {
+    if (b.luecke) return baueFrei(b);
     const fertig = istErledigt(app.zustand, iso, b.id);
     const s = b.abhakbar ? schalter({ an: fertig, name: `${b.titel} erledigt`, beiWechsel: (an) => { markiere(zeile, an); geaendert(setzeErledigt(app.zustand, iso, b.id, an)); } }) : null;
-    const mehr = el('span', { text: [`bis ${zuText(blockEnde(b))}`, b.notiz].filter(Boolean).join(', ') }); // nur beim laufenden Block zu sehen
+    const mehr = el('span'); // nur beim laufenden Block zu sehen: wie lange noch
     const zeile = el('div', {
       class: `zeile tippbar ${b.abhakbar ? '' : 'still'} ${fertig ? 'fertig' : ''}`, role: 'button', tabindex: '0', dataset: { block: b.id },
       onclick: () => blockBlatt(app, iso, b),
       onkeydown: (e) => { if (e.target === zeile && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); blockBlatt(app, iso, b); } },
     }, [
-      el('span', { class: 'uhr', text: zuText(blockStart(b)) }), el('span', { class: 'strich' }), el('span', { class: 'zeile-text' }, [el('b', { text: b.titel }), mehr]), s,
+      zeitfeld(b), el('span', { class: 'strich' }), el('span', { class: 'zeile-text' }, [el('b', { text: b.titel }), mehr]), s,
     ]);
-    zeilen.push({ b, zeile, s });
+    zeilen.push({ b, zeile, mehr, s });
     return wischbar(zeile, () => loescheBlockMitFrage(app, iso, b));
   };
 
   const karten = teile.map((t) => {
     const abhakbar = t.bloecke.filter((b) => b.abhakbar);
-    const teil = klappteil(t.name, t.bloecke.map(baue), merkeKlapp(t.name));
+    const teil = klappteil(t.name, t.bloecke.map(baue), { ...merkeKlapp(t.name), unter: `${zuText(blockStart(t.bloecke[0]))} – ${zuText(blockEnde(t.bloecke.at(-1)))}` });
+    if (t.bloecke.every((b) => b.luecke)) teil.stand('Frei');
     teil.frische = () => { if (abhakbar.length) teil.stand(...vonText(abhakbar.filter((b) => istErledigt(app.zustand, iso, b.id)).length, abhakbar.length)); };
     return teil;
   });
 
   const frische = (jetzt = app.jetzt()) => {
     const minute = minutenImLogischenTag(jetzt);
-    for (const { b, zeile, s } of zeilen) {
+    for (const { b, zeile, mehr, s } of zeilen) {
       const laeuft = istHeute && minute >= blockStart(b) && minute < blockEnde(b);
       zeile.classList.toggle('jetzt', laeuft);
+      if (laeuft) mehr.textContent = [`noch ${formatiereDauer(blockEnde(b) - minute)}`, b.notiz].filter(Boolean).join(', ');
+      else if (b.luecke) mehr.textContent = formatiereDauer(blockEnde(b) - blockStart(b));
       zeile.style.setProperty('--p', laeuft ? `${((minute - blockStart(b)) / (blockEnde(b) - blockStart(b))) * 100}%` : '0%');
       if (!s) continue;
       const an = istErledigt(app.zustand, iso, b.id);
@@ -312,12 +249,9 @@ function plan(ctx) {
   beiAenderung.push(() => frische());
   beiSekunde.push((jetzt, neueMinute) => { if (neueMinute) frische(jetzt); });
 
-  const frei = imSchulfrei(app, iso);
-  const trotzdem = Boolean(app.zustand.schultagTrotzdem?.[iso]);
   return abschnitt('Mein Plan', [
     bloecke.length ? null : el('div', { class: 'leer' }, [el('h2', { text: 'Noch nichts geplant' }), pille('Block hinzufügen', () => blockBlatt(app, iso, null), { symbol: 'plus', klasse: 'voll' })]),
     gruppe([...karten, zeigtHeute(app, 'aufgaben') ? aufgaben(ctx, merkeKlapp('Aufgaben')) : null], 'plan'),
-    frei ? el('div', { class: 'mitte' }, [pille(trotzdem ? 'Schule ausblenden' : 'Schule einblenden', () => app.setze(frischeHeuteAuf(setzeSchultagTrotzdem(app.zustand, iso, !trotzdem), iso)))]) : null,
   ], el('span', { class: 'knoepfe' }, [rund('liste', 'Ganze Woche ändern', () => wochenplan(app)), rund('plus', 'Block hinzufügen', () => blockBlatt(app, iso, null))]));
 }
 

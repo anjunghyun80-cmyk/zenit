@@ -37,7 +37,7 @@ export function oeffneEinstellungen(app) {
     gruppe([an('Erst abhaken, wenn es losgeht', 'erstAbStart'), formzeile('Schalter in meiner Farbe', schalter({ an: app.schalterfarbe(), name: 'Schalter in meiner Farbe statt Grün', beiWechsel: app.setzeSchalterfarbe })), an('Kleine Töne', 'toeneAn')]),
   ]);
   const heute = () => sheet('Heute-Seite', () => [
-    el('div', {}, [gruppenTitel('Das steht auf Heute'), gruppe([['woche', 'Wochenleiste'], ['hinweise', 'Ferien, Feiertage, Termine'], ['ziele', '3 Tagesziele'], ['laufen', 'Laufen'], ['training', 'Training'], ['jahresziele', 'Jahresziele'], ['aufgaben', 'Aufgaben']]
+    el('div', {}, [gruppenTitel('Das steht auf Heute'), gruppe([['woche', 'Wochenleiste'], ['schule', 'Schule mit Schalter'], ['hinweise', 'Ferien, Feiertage, Termine'], ['ziele', '3 Tagesziele'], ['laufen', 'Laufen'], ['training', 'Training'], ['jahresziele', 'Jahresziele'], ['aufgaben', 'Aufgaben']]
       .map(([name, text]) => formzeile(text, schalter({ an: zeigtHeute(app, name), name: text, beiWechsel: (w) => setze('heuteAus', [...(e().heuteAus ?? []).filter((x) => x !== name), ...(w ? [] : [name])]) }))))]),
     el('div', {}, [gruppenTitel('Damit geht Zenit auf'), chips([['heute', 'Heute'], ['kalender', 'Kalender'], ['ziele', 'Ziele'], ['training', 'Training'], ['timer', 'Timer']].map(([wert, name]) => ({ wert, name })), e().startseite, (w) => setze('startseite', w))]),
     el('div', {}, [gruppenTitel('Ein Tag zählt für die Serie ab'), segment([50, 60, 80, 100].map((p) => ({ wert: p, name: `${p} %` })), e().streakSchwelle, (w) => setze('streakSchwelle', w))]),

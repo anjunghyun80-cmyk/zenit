@@ -20,7 +20,7 @@ export function holeTagesplan(zustand, iso) {
   return planFuerDatum(zustand, iso);
 }
 
-/** Liegt dieser Tag in der Zukunft (bezogen auf den heutigen logischen Tag)? */
+/** Liegt dieser Tag in der Zukunft (bezogen auf heute)? */
 export function istZukunft(iso, heuteIso) {
   return tageDazwischen(heuteIso, iso) > 0;
 }

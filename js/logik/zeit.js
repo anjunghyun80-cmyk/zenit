@@ -7,11 +7,9 @@
 // 1. "Minuten seit Mitternacht": "07:15" -> 435. Zeiten duerfen ueber 24:00
 //    hinausgehen: "29:00" -> 1740 bedeutet 05:00 Uhr am naechsten Morgen.
 //
-// 2. "Logischer Tag": Der neue Tag beginnt erst um 04:00 Uhr. Wer um 00:30 Uhr
-//    noch etwas abhakt, hakt es fuer den Vortag ab.
-
-/** Ab dieser Uhrzeit (in Minuten) beginnt der neue logische Tag: 04:00. */
-export const TAGESGRENZE_MIN = 4 * 60;
+// 2. Der Tag wechselt um Mitternacht, wie im Kalender. Frueher blieb bis 04:00 Uhr der
+//    Vortag stehen, und nachts stand unter "Heute" das falsche Datum. Was ueber
+//    Mitternacht laeuft ("Schlafen" bis 29:00), gehoert weiter zum Vortag.
 
 /** Frueheste Startzeit im Plan: 05:00. */
 export const PLAN_START_MIN = 5 * 60;
@@ -118,26 +116,17 @@ export function montagDerWoche(iso) {
 }
 
 // ---------------------------------------------------------------------------
-// Logischer Tag (Tageswechsel um 04:00)
+// Der heutige Tag
 // ---------------------------------------------------------------------------
 
-/**
- * Zu welchem logischen Tag gehoert dieser Zeitpunkt?
- * 20.09. um 01:30 Uhr gehoert noch zum 19.09.
- */
+/** Das Datum dieses Zeitpunkts. */
 export function logischerTag(jetzt = new Date()) {
-  const minuten = jetzt.getHours() * 60 + jetzt.getMinutes();
-  const iso = zuIso(jetzt);
-  return minuten < TAGESGRENZE_MIN ? tagVerschieben(iso, -1) : iso;
+  return zuIso(jetzt);
 }
 
-/**
- * Wie viele Minuten ist der logische Tag schon alt - gemessen ab 00:00 Uhr
- * seines Datums. Um 01:30 Uhr am Folgetag sind das 1530 Minuten ("25:30").
- */
+/** So viele Minuten ist der Tag schon alt. */
 export function minutenImLogischenTag(jetzt = new Date()) {
-  const minuten = jetzt.getHours() * 60 + jetzt.getMinutes();
-  return minuten < TAGESGRENZE_MIN ? minuten + TAG_MIN : minuten;
+  return jetzt.getHours() * 60 + jetzt.getMinutes();
 }
 
 // ---------------------------------------------------------------------------
@@ -163,11 +152,10 @@ export function findeNaechstenBlock(bloecke, minuten) {
 }
 
 /**
- * Findet aktuellen und naechsten Block - auch ueber die Tagesgrenze hinweg.
+ * Findet aktuellen und naechsten Block - auch ueber Mitternacht hinweg.
  *
- * Warum das noetig ist: Der logische Tag beginnt um 04:00, der Plan aber erst
- * um 05:00. Zwischen 04:00 und 05:00 laeuft noch der Schlafblock des Vortags
- * (der bis "29:00" = 05:00 geht). Genau diese Stunde faengt die Funktion ab.
+ * Warum das noetig ist: Der Plan beginnt erst um 05:00. Von Mitternacht bis dahin
+ * laeuft noch der Plan des Vortags (sein Schlafblock geht bis "29:00" = 05:00).
  *
  * @param {(iso:string)=>Array} holeBloecke  liefert die Bloecke eines Tages
  * @param {Date} jetzt
@@ -180,7 +168,7 @@ export function findeJetztUndNaechstes(holeBloecke, jetzt = new Date()) {
   // Kandidaten in der Reihenfolge, in der wir sie pruefen.
   const kandidaten = [];
   if (minuten < PLAN_START_MIN) {
-    // 04:00 - 04:59: erst im Vortag nachsehen, dort laeuft "Schlafen".
+    // Nachts zuerst im Vortag nachsehen, dort laeuft "Schlafen".
     kandidaten.push({ tagIso: tagVerschieben(tag, -1), min: minuten + TAG_MIN });
   }
   kandidaten.push({ tagIso: tag, min: minuten });
@@ -199,10 +187,15 @@ export function findeJetztUndNaechstes(holeBloecke, jetzt = new Date()) {
     }
   }
 
-  // Der naechste Block: zuerst im selben Tag suchen, sonst im Folgetag.
-  const basisTag = aktuell ? aktuellTag : tag;
-  const basisMin = aktuell ? trefferMin : minuten;
-  let naechster = findeNaechstenBlock(holeBloecke(basisTag), basisMin);
+  // Der naechste Block: zuerst im selben Tag suchen, sonst im Folgetag. Laeuft nachts
+  // gerade nichts, kann im Vortag noch etwas kommen (ein Block ab 01:00 etwa).
+  let basisTag = aktuell ? aktuellTag : tag;
+  let naechster = null;
+  if (!aktuell && kandidaten.length > 1) {
+    naechster = findeNaechstenBlock(holeBloecke(kandidaten[0].tagIso), kandidaten[0].min);
+    if (naechster) basisTag = kandidaten[0].tagIso;
+  }
+  naechster ??= findeNaechstenBlock(holeBloecke(basisTag), aktuell ? trefferMin : minuten);
   let naechsterTag = basisTag;
 
   if (!naechster) {

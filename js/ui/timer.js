@@ -1,18 +1,22 @@
-// Die Timer-Seite: laufender Block, eigener Timer, Stoppuhr.
+// Die Timer-Seite: laufender Block, eigener Timer, Stoppuhr. Alle drei zeigt dieselbe
+// Uhr (uhr.js). Den Timer stellt man, indem man an ihrem Ring dreht.
 
-import { el, svgEl } from './dom.js';
-import { segment, gruppe, zeile, pille, schalter, formzeile, titelzeile } from './bausteine.js';
+import { el } from './dom.js';
+import { segment, gruppe, zeile, pille, schalter, formzeile, titelzeile, sheet } from './bausteine.js';
 import { klick } from './ton.js';
 import { fuehlbar } from './gefuehl.js';
-import { rolle, lasseKommen } from './leben.js';
+import { lasseKommen } from './leben.js';
 import { dauerrad } from './rad.js';
-import { aktuellerTimer, eigenerTimer, starteTimer, haltTimer, weiterTimer, loescheTimer, istStumm, schalteStumm } from './wecker.js';
+import { zeituhr } from './uhr.js';
+import { spanne } from './schulkarte.js';
+import { aktuellerTimer, eigenerTimer, starteTimer, haltTimer, weiterTimer, loescheTimer, stelleTimer, istStumm, schalteStumm } from './wecker.js';
 import { countdownText, uhrzeitText, zeitpunkt } from '../logik/timer.js';
-import { findeJetztUndNaechstes, blockStart, blockEnde, zuText } from '../logik/zeit.js';
+import { findeJetztUndNaechstes, blockStart, blockEnde } from '../logik/zeit.js';
 import { setzeEinstellung } from '../logik/zustand.js';
 import { merke, erinnere } from '../speicher.js';
 
-const UMFANG = 2 * Math.PI * 94;
+/** Auf der Uhr ist eine Minute 6 Grad, eine Runde eine Stunde - wie bei einer Kuechenuhr. */
+const gradVon = (ms) => (ms / 60000) * 6;
 
 export function seiteTimer(app) {
   app.timerArt ??= eigenerTimer() ? 'timer' : 'block';
@@ -36,37 +40,6 @@ export function seiteTimer(app) {
   return el('div', { style: { maxWidth: '520px' } }, [titelzeile('Timer'), wahl, flaeche]);
 }
 
-function ringuhr() {
-  // Der Bogen und ein breiter, zarter Hof darunter - ein Filter waere auf dem Handy zu teuer.
-  const [hof, lauf] = ['lauf hof', 'lauf'].map((k) => svgEl('circle', { class: k, cx: 100, cy: 100, r: 94, 'stroke-dasharray': UMFANG, 'stroke-dashoffset': 0 }));
-  const svg = svgEl('svg', { viewBox: '0 0 200 200', 'aria-hidden': 'true' });
-  // pathLength = 60 bzw. 12: ein Strich pro Minute, ein kraeftiger alle fuenf.
-  svg.append(
-    svgEl('circle', { cx: 100, cy: 100, r: 94, style: 'stroke-width:5.5' }), hof, lauf,
-    svgEl('circle', { class: 'striche', cx: 100, cy: 100, r: 83.5, pathLength: 60, 'stroke-dasharray': '.09 .91', transform: 'rotate(-.27 100 100)' }),
-    svgEl('circle', { class: 'striche stark', cx: 100, cy: 100, r: 82.5, pathLength: 12, 'stroke-dasharray': '.026 .974', transform: 'rotate(-.39 100 100)' }),
-  );
-  // Der Komet sitzt am Ende des Rings und zieht mit.
-  const komet = svgEl('g', { class: 'komet' });
-  komet.append(svgEl('circle', { class: 'schein', cx: 194, cy: 100, r: 11 }), svgEl('circle', { class: 'kern', cx: 194, cy: 100, r: 4.6 }));
-  svg.append(komet);
-  const anzeige = el('div', { class: 'anzeige', role: 'timer' });
-  const oben = el('p', { class: 'titel' });
-  const unten = el('p');
-  const knoten = el('div', { class: 'ringuhr' }, [svg, el('div', {}, [oben, anzeige, unten])]);
-  return {
-    knoten, oben, unten,
-    setze(anteil, text) {
-      const da = anteil > 0.002 ? '' : '0';
-      for (const b of [hof, lauf]) { b.setAttribute('stroke-dashoffset', String(UMFANG * (1 - Math.min(1, Math.max(0, anteil))))); b.style.opacity = da; }
-      komet.style.opacity = da;
-      komet.style.transform = `rotate(${Math.min(1, Math.max(0, anteil)) * 360}deg)`;
-      rolle(anzeige, text);
-      anzeige.classList.toggle('lang', text.length > 5);
-    },
-  };
-}
-
 // ---------------------------------------------------------------------------
 // Jetzt: der Block, der gerade laeuft
 // ---------------------------------------------------------------------------
@@ -74,20 +47,20 @@ function ringuhr() {
 function blockTimer(app, neu) {
   const { aktuell, aktuellTag, naechster } = findeJetztUndNaechstes(app.bloecke, app.jetzt());
   const e = app.zustand.einstellungen;
-  const uhr = ringuhr();
+  const uhr = zeituhr();
   const kennung = aktuell?.id ?? null;
   uhr.oben.textContent = aktuell?.titel ?? 'Gerade frei';
 
   if (aktuell) {
     const von = zeitpunkt(aktuellTag, blockStart(aktuell));
     const bis = zeitpunkt(aktuellTag, blockEnde(aktuell));
-    uhr.unten.textContent = `bis ${zuText(blockEnde(aktuell))} Uhr`;
+    uhr.unten.append(el('span', { text: 'übrig' }), el('b', { class: 'spanne', text: spanne(aktuell) }));
     app.proSekunde = (jetzt, neueMinute) => {
       if (neueMinute && (findeJetztUndNaechstes(app.bloecke, jetzt).aktuell?.id ?? null) !== kennung) { neu(); return; }
-      uhr.setze((bis - jetzt.getTime()) / (bis - von), countdownText(bis - jetzt.getTime()));
+      uhr.setze(Math.min(360, ((bis - jetzt.getTime()) / (bis - von)) * 360), countdownText(bis - jetzt.getTime()));
     };
   } else {
-    uhr.unten.textContent = naechster ? '' : 'Nichts geplant';
+    uhr.unten.append(el('span', { text: naechster ? 'Uhr' : 'Uhr, nichts geplant' }));
     app.proSekunde = (jetzt, neueMinute) => {
       if (neueMinute && findeJetztUndNaechstes(app.bloecke, jetzt).aktuell) { neu(); return; }
       uhr.setze(0, uhrzeitText(jetzt.getTime()));
@@ -97,7 +70,7 @@ function blockTimer(app, neu) {
   // Entweder der Schalter fuer diesen Block oder, wenn alles aus ist, der grosse.
   const t = aktuellerTimer(app);
   const zeilen = [
-    naechster ? zeile({ titel: aktuell ? `Danach ${naechster.titel}` : naechster.titel, wert: zuText(blockStart(naechster)) }) : null,
+    naechster ? zeile({ titel: aktuell ? `Danach ${naechster.titel}` : naechster.titel, wert: spanne(naechster) }) : null,
     t ? formzeile(`Klingelt um ${uhrzeitText(t.klingelnUm)}`, schalter({ an: !istStumm(t.schluessel), name: 'Timer für diesen Block', beiWechsel: () => schalteStumm(t.schluessel) })) : null,
     e.timerAn ? null : formzeile('Vor Blockende klingeln', schalter({ an: false, name: 'Automatisch vor Blockende klingeln', beiWechsel: (an) => { app.setze(setzeEinstellung(app.zustand, 'timerAn', an), { still: true }); neu(); } })),
   ].filter(Boolean);
@@ -105,7 +78,7 @@ function blockTimer(app, neu) {
 }
 
 // ---------------------------------------------------------------------------
-// Eigener Timer mit Drehraedern
+// Eigener Timer: am Ring drehen
 // ---------------------------------------------------------------------------
 
 function kreis(text, klasse, fn, aus = false) {
@@ -114,31 +87,68 @@ function kreis(text, klasse, fn, aus = false) {
   return fuehlbar(k);
 }
 
+const fertigUm = (app, ms) => `fertig um ${uhrzeitText(app.jetzt().getTime() + ms)}`;
+
 function eigen(app, neu) {
   const t = eigenerTimer();
-  if (t) {
-    const uhr = ringuhr();
-    const laeuft = Boolean(t.endeUm);
-    uhr.oben.textContent = laeuft ? '' : 'Angehalten';
-    uhr.unten.textContent = laeuft ? `fertig um ${uhrzeitText(t.endeUm)}` : `von ${countdownText(t.dauer)}`;
-    app.proSekunde = (jetzt) => { const rest = laeuft ? t.endeUm - jetzt.getTime() : t.rest; uhr.setze(rest / t.dauer, countdownText(rest)); };
-    return [uhr.knoten, el('div', { class: 'zweiknoepfe' }, [
-      kreis('Löschen', '', () => { loescheTimer(); neu(); }),
-      laeuft ? kreis('Pause', 'halt', () => { haltTimer(); neu(); }) : kreis('Weiter', 'los', () => { weiterTimer(); neu(); }),
-    ])];
-  }
+  return t ? laufender(app, neu, t) : stelle(app, neu);
+}
 
+/** Stellen: Ring drehen, Kapsel antippen oder die Zahl antippen und ganz genau waehlen. */
+function stelle(app, neu) {
   const wahl = erinnere('raeder', [0, 25, 0]);
-  const start = kreis('Start', 'los', () => { merke('raeder', wahl); starteTimer((wahl[0] * 3600 + wahl[1] * 60 + wahl[2]) * 1000); neu('tiefe'); });
-  const pruefe = () => { start.disabled = wahl.every((w) => !w); };
-  const raeder = dauerrad({ sekunden: wahl[0] * 3600 + wahl[1] * 60 + wahl[2], beiWahl: (s) => { wahl.splice(0, 3, Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60); pruefe(); } });
-  raeder.classList.add('frei');
-  pruefe();
+  let sekunden = wahl[0] * 3600 + wahl[1] * 60 + wahl[2];
+  const merken = () => merke('raeder', [Math.floor(sekunden / 3600), Math.floor(sekunden / 60) % 60, sekunden % 60]);
+  const zeit = el('span');
+  const zeige = () => {
+    uhr.schreibe(countdownText(sekunden * 1000));
+    zeit.textContent = sekunden ? fertigUm(app, sekunden * 1000) : 'Dreh am Ring';
+    start.disabled = !sekunden; weg.disabled = !sekunden;
+  };
+  const genau = () => sheet('Zeit einstellen', () => {
+    const rad = dauerrad({ sekunden, beiWahl: (s) => { sekunden = s; uhr.stelle(s / 60); zeige(); } });
+    setTimeout(() => rad.schwinge(), 60);
+    return [rad];
+  }, { beiZu: merken });
+  const uhr = zeituhr({
+    minuten: sekunden / 60, beiTipp: genau, tippName: 'Zeit genau einstellen',
+    beiDreh: (m, fertig) => { sekunden = m * 60; zeige(); if (fertig) merken(); },
+  });
+  uhr.unten.append(zeit);
+  const start = kreis('Start', 'los', () => { merken(); starteTimer(sekunden * 1000); neu(); });
+  const weg = kreis('Löschen', '', () => uhr.drehe(0));
+  zeige();
+  app.proSekunde = (jetzt, neueMinute) => { if (neueMinute) zeige(); };
   return [
-    raeder,
-    el('div', { class: 'chips vorlagen' }, [[5, '5 Min'], [15, '15 Min'], [25, '25 Min'], [45, '45 Min']].map(([m, name]) => pille(name, () => { starteTimer(m * 60000); neu('tiefe'); }))),
-    el('div', { class: 'zweiknoepfe' }, [kreis('Löschen', '', () => { merke('raeder', [0, 0, 0]); neu(); }, wahl.every((w) => !w)), start]),
+    uhr.knoten,
+    el('div', { class: 'chips vorlagen' }, [5, 15, 25, 45].map((m) => pille(`${m} Min`, () => uhr.drehe(m)))),
+    el('div', { class: 'zweiknoepfe' }, [weg, start]),
   ];
+}
+
+/** Er laeuft: Der Ring dreht sich mit der Zeit zurueck. Wer daran dreht, verlaengert oder verkuerzt. */
+function laufender(app, neu, t) {
+  const laeuft = Boolean(t.endeUm);
+  const rest = (jetzt = app.jetzt()) => Math.max(0, laeuft ? t.endeUm - jetzt.getTime() : t.rest);
+  let dreht = false;
+  const uhr = zeituhr({
+    minuten: rest() / 60000,
+    beiDreh: (m, fertig) => {
+      dreht = !fertig;
+      uhr.schreibe(countdownText(m * 60000));
+      uhr.unten.firstChild.textContent = laeuft ? fertigUm(app, m * 60000) : 'angehalten';
+      if (!fertig) return;
+      if (m) stelleTimer(m * 60000); else loescheTimer();
+      neu();
+    },
+  });
+  uhr.unten.append(el('span', { text: laeuft ? `fertig um ${uhrzeitText(t.endeUm)}` : 'angehalten' }));
+  app.proSekunde = (jetzt) => { if (!dreht) uhr.setze(gradVon(rest(jetzt)), countdownText(rest(jetzt))); };
+  if (laeuft && t.endeUm - app.jetzt().getTime() > t.dauer - 700) requestAnimationFrame(() => uhr.blitze()); // gerade gestartet
+  return [uhr.knoten, el('div', { class: 'zweiknoepfe' }, [
+    kreis('Löschen', '', () => { loescheTimer(); neu(); }),
+    laeuft ? kreis('Pause', 'halt', () => { haltTimer(); neu(); }) : kreis('Weiter', 'los', () => { weiterTimer(); neu(); }),
+  ])];
 }
 
 // ---------------------------------------------------------------------------
@@ -156,19 +166,25 @@ function stoppuhr(app, neu) {
   const s = erinnere('stoppuhr', { start: null, vorher: 0, runden: [] });
   const zeit = () => s.vorher + (s.start ? Date.now() - s.start : 0);
   const sichere = () => { merke('stoppuhr', s); neu(); };
-  const anzeige = el('div', { class: 'stopp', role: 'timer', text: stoppText(zeit()) });
+  // Der Ring macht eine Umdrehung in der Minute, wie ein Sekundenzeiger.
+  const uhr = zeituhr();
+  const male = () => uhr.laufe(((zeit() % 60000) / 60000) * 360, stoppText(zeit()), 0);
+  const runde = el('span', { text: s.runden.length ? `Runde ${s.runden.length + 1}` : '' });
+  uhr.unten.append(runde);
+  let war = false;
   const bild = () => {
-    if (!anzeige.isConnected && anzeige.dataset.war) return;
-    anzeige.dataset.war = '1';
-    anzeige.textContent = stoppText(zeit());
+    if (!uhr.knoten.isConnected && war) return;
+    war ||= uhr.knoten.isConnected;
+    male();
     if (s.start) requestAnimationFrame(bild);
   };
-  if (s.start) requestAnimationFrame(bild);
+  requestAnimationFrame(bild);
+  male();
 
   const zeiten = s.runden.map((r, i) => r - (s.runden[i - 1] ?? 0));
   const [min, max] = [Math.min(...zeiten), Math.max(...zeiten)];
   return [
-    anzeige,
+    uhr.knoten,
     el('div', { class: 'zweiknoepfe' }, [
       s.start ? kreis('Runde', '', () => { s.runden.push(zeit()); sichere(); }) : kreis('Zurück', '', () => { merke('stoppuhr', null); neu(); }, zeit() === 0),
       s.start ? kreis('Stopp', 'halt', () => { s.vorher = zeit(); s.start = null; sichere(); }) : kreis(s.vorher ? 'Weiter' : 'Start', 'los', () => { s.start = Date.now(); sichere(); }),

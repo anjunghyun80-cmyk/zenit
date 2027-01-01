@@ -54,11 +54,11 @@ export function loescheBlockMitFrage(app, iso, block, { jedeWoche = false, danac
   ]);
 }
 
-/** jedeWoche: gilt immer fuer den Wochenplan (Aufruf aus "Wochenplan"). danach: laeuft nach jeder Aenderung. */
-export function blockBlatt(app, iso, block, { jedeWoche = false, danach } = {}) {
+/** jedeWoche: gilt immer fuer den Wochenplan (Aufruf aus "Wochenplan"). danach: laeuft nach jeder Aenderung. zeiten: {start, ende} fuer einen neuen Block. */
+export function blockBlatt(app, iso, block, { jedeWoche = false, danach, zeiten: vorschlag = null } = {}) {
   const neu = !block;
   const alle = jedeWoche ? app.zustand.plan[wochentagVonIso(iso)] ?? [] : app.bloecke(iso);
-  const b = block ? { ...block } : neuerBlock({ ...freierPlatz(app, iso, alle), kategorie: 'schule', titel: '' });
+  const b = block ? { ...block } : neuerBlock({ ...freierPlatz(app, iso, alle), ...vorschlag, kategorie: 'schule', titel: '' });
   let umfang = jedeWoche || (!neu && imWochenplan(app, iso, b.id)) ? 'woche' : 'tag';
   let schliesse = () => {};
   let abhakbarSelbst = !neu;

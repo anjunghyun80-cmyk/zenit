@@ -18,14 +18,14 @@
 //   jahresziele: { "2027": [ {id,titel,...} ] }
 //   trainingsTage: { "2026-09-20": {uebungen,ausruestung,ziele} }
 //   laeufe:      [ {id,datum,km,sekunden,notiz} ]
-//   schultagTrotzdem: { "2026-10-19": true }            Schule trotz Ferien/Feiertag
+//   schultagTrotzdem: { "2026-10-19": true }            Schalter "Schule": an trotz Ferien, false = aus trotz Schultag
 //   einstellungen: { ... }
 //   planGeaendertAm / kalenderExportAm                  fuer den Export-Hinweis
 // }
 
 import { baueStandardplan } from './plan.js';
 import { ZIELE_BLOCK_TITEL } from '../daten/standardplan.js';
-import { logischerTag, minutenImLogischenTag, blockStart } from './zeit.js';
+import { logischerTag, minutenImLogischenTag, tagVerschieben, blockStart, TAG_MIN } from './zeit.js';
 
 export const ZUSTAND_VERSION = 1;
 
@@ -52,7 +52,7 @@ export const STANDARD_EINSTELLUNGEN = {
   toeneAn: true,
   /** Womit die App aufgeht: heute, kalender, ziele, training, timer. */
   startseite: 'heute',
-  /** Was auf "Heute" ausgeblendet ist: woche, hinweise, ziele, laufen, training, jahresziele, aufgaben. */
+  /** Was auf "Heute" ausgeblendet ist: woche, schule, hinweise, ziele, laufen, training, jahresziele, aufgaben. */
   heuteAus: [],
   /** Klingelton (klassisch, sanft, digital, gong) und wie laut (leise, normal, laut). */
   klingelton: 'klassisch',
@@ -161,8 +161,9 @@ export function darfAbhaken(zustand, iso, block, jetzt = new Date()) {
   if (zustand.einstellungen?.erstAbStart === false) return true;
   if (istErledigt(zustand, iso, block.id)) return true;
   const heute = logischerTag(jetzt);
-  if (iso !== heute) return iso < heute;
-  return minutenImLogischenTag(jetzt) >= blockStart(block);
+  const minuten = minutenImLogischenTag(jetzt);
+  if (iso === tagVerschieben(heute, -1)) return minuten + TAG_MIN >= blockStart(block); // laeuft vielleicht erst nach Mitternacht
+  return iso === heute ? minuten >= blockStart(block) : iso < heute;
 }
 
 // ---------------------------------------------------------------------------

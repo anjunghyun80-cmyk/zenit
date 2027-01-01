@@ -94,15 +94,16 @@ export function ring(p, { groesse, dicke, inhalt } = {}) {
 /**
  * Ein Teil einer Liste, der sich auf- und zuklappen laesst (Plan, Training).
  * teil.stand('2 von 5') setzt den Text rechts, teil.stand('Fertig', true) hebt ihn hervor.
+ * unter: kleine Zeile unter dem Namen, etwa "05:00 – 07:00".
  */
-export function klappteil(name, kinder, { offen = false, beiKlapp } = {}) {
+export function klappteil(name, kinder, { offen = false, beiKlapp, unter = null } = {}) {
   const stand = el('span', { class: 'stand' });
   const kopf = el('button', { class: 'teilkopf', type: 'button', 'aria-expanded': String(offen), onclick: () => {
     const an = teil.classList.toggle('offen');
     teil.classList.toggle('klappt', an); // die Zeilen fallen nacheinander herein
     kopf.setAttribute('aria-expanded', String(an));
     beiKlapp?.(an);
-  } }, [el('b', { text: name }), stand, icon('pfeil', 17, 2.4)]);
+  } }, [el('b', {}, [name, unter ? el('small', { text: unter }) : null]), stand, icon('pfeil', 17, 2.4)]);
   const teil = el('div', { class: `teil ${offen ? 'offen' : ''}` }, [kopf, el('div', { class: 'klappe' }, [el('div', {}, kinder)])]);
   teil.stand = (text, fertig = false) => { stand.textContent = text; stand.classList.toggle('gut', fertig); };
   return teil;
@@ -111,9 +112,9 @@ export function klappteil(name, kinder, { offen = false, beiKlapp } = {}) {
 export const vonText = (fertig, gesamt) => (gesamt && fertig === gesamt ? ['Fertig', true] : [`${fertig} von ${gesamt}`]);
 
 /** Allgemeine Zeile. Mit onclick wird sie ein Knopf. */
-export function zeile({ symbol, titel, unter, wert, hinten, onclick, klasse = '', pfeil }) {
+export function zeile({ symbol, bild, titel, unter, wert, hinten, onclick, klasse = '', pfeil }) {
   return el(onclick ? 'button' : 'div', { class: `zeile ${klasse}`, type: onclick ? 'button' : null, onclick }, [
-    symbol ? el('span', { class: 'symbolfeld' }, [icon(symbol, 19)]) : null,
+    bild ?? (symbol ? el('span', { class: 'symbolfeld' }, [icon(symbol, 19)]) : null),
     el('span', { class: 'zeile-text' }, [el('b', { text: titel }), unter ? el('span', { text: unter }) : null]),
     wert ? el('span', { class: 'wert zahl', text: wert }) : null,
     hinten,

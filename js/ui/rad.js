@@ -17,12 +17,12 @@ const WINKEL = HOEHE / RADIUS;
 const SEHEN = 4; // Zahlen ueber und unter der Mitte
 
 let letzterKlick = 0;
-/** Klick und Ruck zugleich, bei schnellem Drehen hoechstens alle 28 ms - so klingt es wie eine Ratsche. */
-function klicke() {
+/** Klick und Ruck zugleich, bei schnellem Drehen hoechstens alle 28 ms - so klingt es wie eine Ratsche. stark: eine tiefere Raste. */
+export function klicke(stark = false) {
   const jetzt = performance.now();
   if (jetzt - letzterKlick < 28) return;
   letzterKlick = jetzt;
-  rast();
+  rast(stark);
   if (amHandy) rastruck();
 }
 
@@ -55,7 +55,8 @@ export function rad({ anzahl, wert, name, text = String, endlos = false, beiWahl
       if (z.stelle !== i) { z.stelle = i; const da = i >= 0 && i < stellen; z.style.visibility = da ? '' : 'hidden'; if (da) z.textContent = text(rest(i, anzahl)); }
       const w = (i - ort) * WINKEL;
       const c = Math.max(0, Math.cos(w));
-      z.style.transform = `translate3d(0,${(Math.sin(w) * RADIUS).toFixed(2)}px,${((c - 1) * RADIUS).toFixed(2)}px) rotateX(${(-w).toFixed(4)}rad)`;
+      const lupe = 1 + 0.14 * Math.max(0, 1 - Math.abs(i - ort)); // unter dem Glas in der Mitte etwas groesser
+      z.style.transform = `translate3d(0,${(Math.sin(w) * RADIUS).toFixed(2)}px,${((c - 1) * RADIUS).toFixed(2)}px) rotateX(${(-w).toFixed(4)}rad) scale(${lupe.toFixed(3)})`;
       z.style.opacity = c < 0.08 ? '0' : (0.12 + c * 0.88).toFixed(3);
       z.classList.toggle('an', k === 0);
     }

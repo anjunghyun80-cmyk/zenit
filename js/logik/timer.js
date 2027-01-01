@@ -5,7 +5,7 @@
 // bleibt, das Naechste vorzubereiten. Beim Schlafen klingelt nichts - fuers
 // Aufstehen ist der iPhone-Wecker da.
 
-import { findeJetztUndNaechstes, blockStart, blockEnde } from './zeit.js';
+import { findeJetztUndNaechstes, blockStart, blockEnde, formatiereDauer } from './zeit.js';
 
 /** In diesen Kategorien klingelt der Timer nie. */
 export const TIMER_OHNE = ['schlaf'];
@@ -85,6 +85,12 @@ export function countdownText(ms) {
   const sek = sekunden % 60;
   const zwei = (n) => String(n).padStart(2, '0');
   return std > 0 ? `${std}:${zwei(min)}:${zwei(sek)}` : `${min}:${zwei(sek)}`;
+}
+
+/** Restzeit in Worten: "2 Std 29 Min", "28 Min", "45 Sek". So haelt sie niemand fuer eine Uhrzeit. */
+export function restText(ms) {
+  const sekunden = Math.max(0, Math.ceil(ms / 1000));
+  return sekunden < 60 ? `${sekunden} Sek` : formatiereDauer(Math.ceil(sekunden / 60));
 }
 
 /** Ein Zeitpunkt als "14:58". */

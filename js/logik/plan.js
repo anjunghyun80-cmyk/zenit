@@ -103,7 +103,7 @@ export function habitVonTitel(titel) {
 }
 
 /** Damit geht es aus dem Haus oder an die Arbeit: Hier endet die Morgenroutine. */
-const gehtLos = (b) => ['weg', 'kurs'].includes(b.kategorie) || (b.kategorie === 'schule' && /schule|kurs|unterricht/i.test(b.titel));
+const gehtLos = (b) => b.luecke || ['weg', 'kurs'].includes(b.kategorie) || (b.kategorie === 'schule' && /schule|kurs|unterricht/i.test(b.titel));
 
 /**
  * Teilt einen Tag in Morgenroutine, Vormittag, Nachmittag und Abend.
@@ -122,6 +122,22 @@ export function teileDesTages(bloecke) {
     { name: 'Nachmittag', bloecke: alle.filter((b) => blockStart(b) >= 720 && blockStart(b) < 1080) },
     { name: 'Abend', bloecke: alle.filter((b) => blockStart(b) >= 1080) },
   ].filter((t) => t.bloecke.length);
+}
+
+/**
+ * Fuellt die freie Zeit zwischen zwei Bloecken mit Platzhaltern, damit im Plan ohne
+ * Luecke steht, was von wann bis wann ist. Platzhalter haben luecke: true.
+ * @param {number} ab  kuerzere Luecken (in Minuten) bleiben weg
+ */
+export function mitLuecken(bloecke, ab = 10) {
+  const alle = sortiereBloecke(bloecke);
+  let ende = null;
+  return alle.flatMap((b) => {
+    const [von, bis] = [ende, blockStart(b)];
+    ende = Math.max(ende ?? 0, blockEnde(b));
+    if (von === null || bis - von < ab) return [b];
+    return [{ id: `frei-${von}`, start: zuRohText(von), ende: zuRohText(bis), kategorie: 'frei', titel: 'Frei', notiz: '', abhakbar: false, luecke: true }, b];
+  });
 }
 
 /** Alle Bloecke eines Tages, die man abhaken kann. */

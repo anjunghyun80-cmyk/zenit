@@ -9,7 +9,7 @@ import { WOCHENTAGE, WOCHENTAG_NAMEN, WOCHENTAG_KURZ } from '../daten/standardpl
 import { kopiereAufTage } from '../logik/plan.js';
 import { frischeHeuteAuf } from '../logik/snapshot.js';
 import { merkePlanAenderung } from '../logik/zustand.js';
-import { blockStart, zuText, wochentagVonIso, tagVerschieben } from '../logik/zeit.js';
+import { blockStart, blockEnde, zuText, wochentagVonIso, tagVerschieben } from '../logik/zeit.js';
 import { istStandalone } from '../dateien.js';
 import { merke, erinnere } from '../speicher.js';
 import { istBeispielwoche } from '../logik/woche.js';
@@ -30,7 +30,7 @@ export function wochenplan(app) {
     liste.replaceChildren(
       ...(alle.length ? [gruppe(alle.map((b) => {
         const z = zeile({ titel: b.titel, pfeil: true, onclick: () => oeffne(b) });
-        z.prepend(el('span', { class: 'uhr', text: zuText(blockStart(b)) }));
+        z.prepend(el('span', { class: 'uhr' }, [el('b', { text: zuText(blockStart(b)) }), el('span', { text: zuText(blockEnde(b)) })]));
         return z;
       }))] : []),
       el('div', { class: 'mitte' }, [

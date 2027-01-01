@@ -25,6 +25,7 @@ import { seiteKalender } from './ui/kalender.js';
 import { seiteZiele } from './ui/ziele.js';
 import { seiteTraining } from './ui/training.js';
 import { seiteTimer } from './ui/timer.js';
+import { ladeUhr } from './ui/uhr.js';
 import { pruefeWecker, inselText, pflegeWach, eigenerTimer, beiTimerWechsel } from './ui/wecker.js';
 import { freischalten, bereiteTonVor, toeneNur, klingeltonAus, klick } from './ui/ton.js';
 import { willkommen } from './ui/einstellungen.js';
@@ -280,7 +281,7 @@ function sekunde() {
   if (document.visibilityState !== 'visible') return;
   const jetzt = app.jetzt();
 
-  // Um 04:00 beginnt ein neuer Tag: mitwandern, wenn "heute" offen war.
+  // Um Mitternacht beginnt ein neuer Tag: mitwandern, wenn "heute" offen war.
   const heute = app.heute();
   if (heute !== letzterTag) {
     if (app.tag === letzterTag) app.tag = heute;
@@ -375,7 +376,7 @@ function beendeStart(danach) {
     // einem Finger ein und springt dann zur App auf.
     schirm.classList.add('weg');
     setTimeout(() => { schirm.classList.add('offen'); belebe(inhalt.firstChild, { von: 'tiefe' }); }, ruhig ? 0 : amHandy ? 230 : 70);
-    setTimeout(() => { schirm.remove(); danach(); setTimeout(bereiteTonVor, 600); }, ruhig ? 60 : amHandy ? 760 : 1050);
+    setTimeout(() => { schirm.remove(); danach(); setTimeout(() => { bereiteTonVor(); ladeUhr().catch(() => {}); }, 600); }, ruhig ? 60 : amHandy ? 760 : 1050);
   }, rest);
 }
 

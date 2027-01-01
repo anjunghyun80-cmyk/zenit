@@ -32,6 +32,8 @@ export const starteTimer = (ms) => setzeEigenen({ dauer: ms, endeUm: Date.now() 
 export const haltTimer = () => setzeEigenen({ dauer: eigener.dauer, rest: Math.max(0, eigener.endeUm - Date.now()) });
 export const weiterTimer = () => setzeEigenen({ dauer: eigener.dauer, endeUm: Date.now() + eigener.rest });
 export const loescheTimer = () => setzeEigenen(null);
+/** Aendert die Restzeit, waehrend er laeuft oder angehalten ist. */
+export const stelleTimer = (ms) => setzeEigenen({ dauer: Math.max(eigener.dauer, ms), ...(eigener.endeUm ? { endeUm: Date.now() + ms } : { rest: ms }) });
 
 /** Text fuer die kleine Insel - oder null, wenn kein Timer laeuft. */
 export function inselText(jetzt) {
