@@ -510,13 +510,14 @@ input.feld.kurz { flex: none; width: calc(84px + var(--mehr) * 3); text-align: r
 /* Das Mikrofon: Beim Zuhoeren gehen ruhige Wellen davon aus, und es wird zum Haken: antippen = fertig */
 .mikro { position: relative; width: 84px; height: 84px; margin: 14px 0 8px; border-radius: 50%; display: grid; place-items: center; background: var(--fest); color: var(--auf-fest); transition: transform .35s var(--feder); }
 .mikro:active { transform: scale(.93); }
-.assistent:not(.hoert):has(.karten) .mikro { width: 64px; height: 64px; margin: 0; }
+.tasten { width: 100%; display: flex; align-items: center; justify-content: center; gap: 12px; }
+.tasten .knopf { flex: 1; width: auto; font-size: var(--t20, 20px); }
+.tasten .knopf[hidden] { display: none; }
+.mit-ok .mikro { width: 54px; height: 54px; margin: 0; background: var(--fuell); color: var(--ton); }
+.mit-ok .mikro > svg { scale: .84; }
 .mikro > svg { position: relative; grid-area: 1 / 1; transition: opacity .2s, scale .3s var(--feder); }
-.mikro > [data-n="haken"] { opacity: 0; scale: .5; }
-.hoert .mikro > [data-n="mikro"] { opacity: 0; scale: .5; }
-.hoert .mikro > [data-n="haken"] { opacity: 1; scale: 1; }
 .wartet .mikro { opacity: .5; }
-.mikrotext { display: grid; gap: 2px; min-height: 1.35em; margin-top: -6px; text-align: center; font-size: var(--t15); color: var(--text2); }
+.mikrotext { display: grid; gap: 2px; text-align: center; font-size: var(--t15); color: var(--text2); }
 .mikrotext b { font-size: var(--t17); font-weight: 600; color: var(--text); }
 .mikrotext b:empty, .mikrotext span:empty { display: none; }
 .vorschau { opacity: .62; }

@@ -43,6 +43,15 @@ export function glaette(text) {
     .replace(/\s+/g, ' ').trim();
 }
 
+// Fuellwoerter stehen beim Sprechen ueberall, auch mitten in "eine aehm Stunde".
+const ZAEHLT = '\\d|ein|eins|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|\\p{L}+zehn|\\p{L}+zig|hundert|noch|erst|jedes|nächste[sn]?|letztes|zweites|erstes|paar|viele?|wie ?viele?';
+const FUELLWORT = new RegExp(`(?<![\\p{L}\\d'’])(?:äh+m*|öh+m*|ehm+|hm+|mhm|irgendwie|einfach|eben|sozusagen|quasi|bitte|ja|sag ich (?:mal|jetzt)|glaube? ich|weißt du|keine ahnung|hör(?: mal| mir)* zu|pass(?: mal)? auf|ne|halt(?! (?:mal |bitte |den |die |das |de[nm] )*(?:timer|stoppuhr|die uhr|an)(?!\\p{L}))|mal(?= (?:uhr|stunden?|minuten?|bis|und)(?!\\p{L}))|(?<=(?<![\\p{L}])(?:bis|ab|um|von|so|gegen|zwischen) )mal|(?<!(?<![\\p{L}])(?:${ZAEHLT}) )mal|(?:jetzt|noch|so)(?= (?:später|früher|uhr|ferien|tag|stunden?|minuten?|routine|sachen|ende)(?!\\p{L})))(?![\\p{L}\\d])[,.]?`, 'giu');
+/** Nimmt heraus, was man beim Sprechen nur so sagt. Bleibt nichts uebrig, war genau das gemeint ("ja"). */
+export function ohneFuellwoerter(text) {
+  const t = String(text ?? '').replace(/(?<![\p{L}])(?<!(?:\d|die|der|den|eine?|halbe|zwei|drei|vier|fünf|sechs|paar) )['’]?n(?:e|en|er)? (?=(?:(?:halbe|dreiviertel|ganze) ?)?(?:stunde|viertelstunde|minute|woche)(?!\p{L}))/giu, 'eine ').replace(FUELLWORT, ' ').replace(FUELLWORT, ' ').replace(/\s+([,.])/g, '$1').replace(/\s+/g, ' ').replace(/^[ ,.]+|[ ,]+$/g, '');
+  return /[\p{L}\d]/u.test(t) ? t : String(text ?? '');
+}
+
 const ANREDE = new RegExp(`^(?:(?:hey|hi|hallo|ok|okay|also|so|ja|ähm?|hm|pass auf|hör mal|du|bitte|zenit|assistent|ich wollte sagen|und|na ja)(?![\\p{L}])[ ,.!]*)+(?=\\S+ \\S)`, 'iu');
 const AUFTRAG = /(?<![\p{L}])(?:trag|schreib|pack|plan|setz|nimm|merk|mach)\p{L}* (?:das|es|dir das|mir das) (?:bitte |mal |so |auch )*(?:(?:in|auf) (?:meinen|den|die|meine) (?:tages)?(?:plan|liste|kalender) ?)?(?:ein|auf|rein|hinein|an)?(?![\p{L}])/iu;
 /** Nimmt weg, was nur Hoeflichkeit ist. */
@@ -113,10 +122,11 @@ export function nimmVerschiebung(satz) {
 // Uhrzeit
 // ---------------------------------------------------------------------------
 
-const UHR = '(?:halb \\d{1,2}|(?:\\d{1,2}|viertel) (?:vor|nach) (?:halb )?\\d{1,2}|(?:drei)?viertel \\d{1,2}|\\d{1,2}[:.]\\d{2}|\\d{1,2} ?uhr \\d{2}(?! ?(?:min|sek|std|st|uhr|km|kilo|mal|x|\\.|\\d))|\\d{1,2})(?: ?uhr)?';
+const KEIN_REST = '(?! ?(?:(?:min(?:uten?)?|sek(?:unden?)?|std|stunden?|uhr|km|kilo\\p{L}*|mal|x)(?!\\p{L})|\\.|\\d))';
+const UHR = `(?:halb \\d{1,2}|(?:\\d{1,2}|viertel) (?:vor|nach) (?:halb )?\\d{1,2}|(?:drei)?viertel \\d{1,2}|\\d{1,2}[:.]\\d{2}|\\d{1,2} ?uhr \\d{2}${KEIN_REST}|\\d{1,2})(?: ?uhr)?`;
 /** Dasselbe, aber ohne blosse Zahl: steht auch ohne "um" fuer eine Uhrzeit. */
-const UHR_SICHER = '(?:(?:halb \\d{1,2}|(?:\\d{1,2}|viertel) (?:vor|nach) (?:halb )?\\d{1,2}|(?:drei)?viertel \\d{1,2})(?: ?uhr)?|\\d{1,2}:\\d{2}(?: ?uhr)?|\\d{1,2}(?:[:.]\\d{2})? ?uhr(?: \\d{2}(?! ?(?:min|sek|std|st|uhr|km|kilo|mal|x|\\.|\\d)))?)';
-const KEINE_EINHEIT = `(?! ?(?:${STD}|${MIN}|${SEK}|km|kilometer|meter|mal|x|tage?n?|wochen?|monate?|jahre?|prozent|%|\\.|,\\d|sätze?|wdh|wiederholung|seiten?|bücher))`;
+const UHR_SICHER = `(?:(?:halb \\d{1,2}|(?:\\d{1,2}|viertel) (?:vor|nach) (?:halb )?\\d{1,2}|(?:drei)?viertel \\d{1,2})(?: ?uhr)?|\\d{1,2}:\\d{2}(?: ?uhr)?|\\d{1,2}(?:[:.]\\d{2})? ?uhr(?: \\d{2}${KEIN_REST})?)`;
+const KEINE_EINHEIT = `(?! ?(?:(?:${STD}|${MIN}|${SEK}|km|kilometer|meter|mal|x|tage?n?|wochen?|monate?|jahre?|prozent|sätze?|wdh|wiederholung\\p{L}*|seiten?|bücher)(?!\\p{L})|%|\\.|,\\d))`;
 
 /** @returns {{min:number, klar:boolean}|null} klar: keine Frage, ob morgens oder nachmittags */
 export function leseUhr(text) {
@@ -213,8 +223,8 @@ const spanneTage = (von, bis) => { const r = []; for (let d = von; d <= bis && r
 const ferienNamens = (heute, name) => (name ? FERIEN_NRW.find((x) => x.bis >= heute && x.name.toLowerCase().startsWith(name.toLowerCase())) : null) ?? ferienAm(heute) ?? FERIEN_NRW.find((x) => x.von > heute);
 const ferienTage = (heute, name) => { const f = ferienNamens(heute, name); return f ? spanneTage(f.von > heute ? f.von : heute, f.bis) : null; };
 /** Ein Zeitraum, der schon feststeht, reist als Marke im Text mit: "§2027-01-02,2027-01-03§", "§jede:mo,di§". */
-export const marke = ({ tage, jede }) => `§${jede ? `jede:${jede.join()}` : tage.join()}§`;
-const ausMarke = (m) => (m.startsWith('jede:') ? { tage: [], jede: m.slice(5).split(',') } : { tage: m.split(','), jede: null, ferien: true });
+export const marke = ({ tage, jede, ab }) => `§${jede ? `jede:${jede.join()}${ab ? `|${ab}` : ''}` : tage.join()}§`;
+const ausMarke = (m) => { if (!m.startsWith('jede:')) return { tage: m.split(','), jede: null, ferien: true }; const [jede, ab] = m.slice(5).split('|'); return { tage: [], jede: jede.split(','), ...(ab ? { ab } : {}) }; };
 
 const DATUM = `(\\d{1,2})\\.(?: ?(?:(\\d{1,2})\\.(?: ?(\\d{4}|\\d{2})(?! ?uhr))?|(${MONAT})(?: (\\d{4}))?))?`;
 const ausTreffer = (heute, m, i) => datum(heute, Number(m[i]), m[i + 1] ? Number(m[i + 1]) : m[i + 3] ? monatNr(m[i + 3]) : null, m[i + 2] ? Number(m[i + 2]) : m[i + 4] ? Number(m[i + 4]) : null);
@@ -251,6 +261,7 @@ export function nimmTage(satz, heute) {
   if ((m = satz.nimm(`(?:(?:immer|jeden|jede woche|nur noch|nur) )+(?:am |den )?(${TAG}s?(?:(?:,| und|, und| sowie)? (?:immer |jeden |am )?${TAG}s?)*)`) ?? satz.nimm(`(?:immer )?(${TAG}s(?:(?:,| und|, und)? ${TAG}s?)*)`))) {
     return ab({ tage: [], jede: REIHE.filter((t) => [...m[1].toLowerCase().matchAll(new RegExp(TAG, 'g'))].some((x) => TAGE[x[0]] === t)) });
   }
+  if (satz.hat(`${TAG} bis (?:einschließlich |zum )?${TAG}`)) satz.nimm('(?:für |in |während |über )*(?:der |die |den |meine |meinen )?(?:ganzen |restlichen )?\\p{L}*ferien'); // "in den Ferien von Montag bis Mittwoch"
   // Ferien. "Heute sind ja Ferien" ist nur eine Feststellung.
   satz.nimm('(?:heute|jetzt|wir|es) (?:sind|haben|ist) (?:ja |doch |gerade |noch |schon |jetzt )*ferien|(?:sind|haben) (?:heute |ja |doch |gerade |jetzt |wir )*ferien');
   if ((m = satz.nimm('(?:von |ab )?(?:jetzt )?bis (?:zum |zu den |zur )?(ende |schluss )?(?:der |den |von den |meiner |die )?(\\p{L}*)ferien(ende)?(?: (?:vorbei|zu ende|aus|um|rum) sind)?'))) {
@@ -349,7 +360,7 @@ export function finde(liste, text, name = (x) => x, ab = 0.55) {
 
 /** "lerne ich Mathe" -> "Mathe lernen" */
 const VERBEN = { lerne: 'lernen', lern: 'lernen', lese: 'lesen', les: 'lesen', treffe: 'treffen', treff: 'treffen', spiele: 'spielen', spiel: 'spielen', schwimme: 'schwimmen', jogge: 'joggen', laufe: 'laufen', lauf: 'laufen', koche: 'kochen', esse: 'essen', schaue: 'schauen', schau: 'schauen', gucke: 'gucken', guck: 'gucken', 'übe': 'üben', zocke: 'zocken', trainiere: 'trainieren', putze: 'putzen', kaufe: 'kaufen', telefoniere: 'telefonieren', arbeite: 'arbeiten', besuche: 'besuchen', bastle: 'basteln', baue: 'bauen', schreibe: 'schreiben', zeichne: 'zeichnen', male: 'malen', meditiere: 'meditieren', chille: 'chillen', backe: 'backen', singe: 'singen', tanze: 'tanzen', programmiere: 'programmieren', wasche: 'waschen', fahre: 'fahren', fahr: 'fahren', dusche: 'duschen', 'frühstücke': 'frühstücken', dehne: 'dehnen', 'räume': 'räumen', 'räum': 'räumen' };
-const KANN = '(?:will|wollen|möchte|möchten|muss|müssen|soll|sollte|sollen|werde|werden|würde|kann|darf|habe|hab|haben|gehe|geh|gehen|mache|mach|machen|bin|hätte|wollte|brauche|tue)';
+const KANN = '(?:will|wollen|möchte|möchten|muss|müssen|soll|sollte|sollen|werde|werden|würde|kann|darf|habe|hab|haben|gehe|geh|gehen|mache|mach|machen|bin|hätte|wollte|brauche?|tue)';
 const FLICK = '(?:bitte|mal|noch|auch|dann|danach|anschließend|also|ja|halt|eigentlich|gern|gerne|jetzt|einfach|so|doch|vielleicht|wieder|irgendwie|irgendwann|unbedingt|später|zuerst|erst|als erstes|als nächstes|nochmal|sozusagen|ähm|äh|quasi|außerdem|dafür|stattdessen|direkt|nur|immer|jeweils)';
 const BEFEHL = '(?:trage?|schreibe?|setze?|packe?|füge?|plane?|lege?|nimm|mache?|baue?|gib|tu|stelle?|erstelle?|notiere?|merke?|ergänze?|ändere?|speichere?|schiebe?)';
 
@@ -361,6 +372,8 @@ export function titelAus(rest) {
   weg('(?:kannst|könntest|würdest) du'); weg('(?:mir |uns )?vor(?:ge)?nehmen|(?:mir )?vorgenommen'); weg('ich (?:will|möchte|hätte gern),? dass du');
   weg(`(?:in|auf|zu|aus) (?:meine[nmr]?|de[nmr]|die) (?:heutigen |morgigen |normalen |regulären )?(?:tages|wochen)?(?:plan|kalender|liste|ablauf)(?: rein)?`, true); weg('(?:im|am) (?:kalender|plan|tagesplan)|ins? kalender', true);
   weg(FLICK, true);
+  weg('hinzu ?füg\\p{L}*|(?:ein|rein) ?(?:trägst|setzt|packst|machst|planst|schreibst|tust)', true);
+  weg('(?:füg|trag|träg|setz|pack|schreib|plan|leg|nimm|mach|bau|stell)(?:e|st|t)? (?:(?:du|mir|uns|da|dort|bitte|das|es|noch) ?)+|(?:füge?|fügst|trägst|packst|setzt) ');
   weg(`(?:ich|wir) (?:${FLICK} )*${KANN}|${KANN} (?:${FLICK} )*(?:ich|wir)`); weg(`^ ?${BEFEHL}(?: (?:mir|uns|da|dort|das|es|bitte|mal|noch|auch))*`);
   t = ` ${t.trim().replace(new RegExp(`^${BEFEHL}(?![\\p{L}])(?: (?:mir|uns|da|dort|das|bitte|mal|noch|auch)(?![\\p{L}]))*`, 'iu'), '').trim()} `;
   // Taetigkeitswort nach hinten: "treffe Freunde" -> "Freunde treffen"
@@ -369,8 +382,8 @@ export function titelAus(rest) {
   if (m) { verb = VERBEN[m[1]]; t = ` ${`${t.slice(0, m.index)} ${t.slice(m.index + m[0].length)}`.replace(/\s+/g, ' ').trim()} `; if (/^räum/.test(m[1]) && W('auf').test(t)) { verb = 'aufräumen'; weg('auf'); } }
   for (let i = 0; i < 8; i += 1) {
     const davor = t;
-    t = ` ${t.trim().replace(/^(?:,|und|dass|ob|daran|an|jeden?s?|vornehmen|(?:ein|auf)tragen|eintrag|notieren|aufschreiben|reinschreiben|ich|wir|mir|mich|uns|da|es|zum|zur|ins|in die|in den|in das|in der|auf den|auf die|aufs|beim|bei der|am|im|in|den|die|das|der|dem|ein|eine|einen|einem|einer|etwas|mein|meine|meinen|meinem|um|für|von|bis|neue[nrs]?|termine?|block|eintrag|aufgabe|training namens|sind|ist|lautet|heißt|so was wie|was|auf(?= \d)|nach|statt|zu(?! (?:hause|\p{L}+$))|hab|habe|gehe|geh|mache|mach|will|muss|möchte)(?![\p{L}])\s*/iu, '')
-      .replace(/(?:^|\s)(?:,|und|ein|rein|an|hinzu|eintragen|reintragen|einplanen|planen|eintrag|hinzufügen|anlegen|machen|gehen|haben|habe|hab|hätte|stattfindet|statt|wird|werden|ist|sind|sein|tun|vor|muss|will|möchte|soll|kann|mit|um|am|für|ab|bis|auf|zu|dass|ich|wir|da|dabei|findet|finden|von|zur|zum|im|in)$/iu, '').trim()} `;
+    t = ` ${t.trim().replace(/^(?:,|und|uhr|(?:füg|trag|setz|pack|leg)e?|hinzu(?:fügen)?|dazu|du|soll(?:te|en)?|kommt|steht|dass|ob|daran|an(?! (?:mein|der|dem|einem|unser))|jeden?s?|vornehmen|(?:ein|auf)tragen|eintrag|notieren|aufschreiben|reinschreiben|ich|wir|mir|mich|uns|da|es|zum|zur|ins|in die|in den|in das|in der|auf den|auf die|aufs|beim|bei der|am|im|in|den|die|das|der|dem|ein|eine|einen|einem|einer|etwas|mein|meine|meinen|meinem|um|für|von|bis|neue[nrs]?|termine?|block|eintrag|aufgabe|training namens|sind|ist|lautet|heißt|so was wie|was|auf(?= \d)|nach|statt|zu(?! (?:hause|\p{L}+$))|hab|habe|gehe|geh|mache|mach|will|muss|möchte)(?![\p{L}])\s*/iu, '')
+      .replace(/(?:^|\s)(?:,|und|ein|rein|an|hinzu|dazu|hinein|drin|stehen|kommt|kommen|eintragen|reintragen|einplanen|planen|eintrag|hinzufügen|anlegen|machen|gehen|haben|habe|hab|hätte|stattfindet|statt|wird|werden|ist|sind|sein|tun|vor|muss|will|möchte|soll|kann|mit|um|am|für|ab|bis|auf|zu|dass|ich|wir|da|dabei|findet|finden|von|zur|zum|im|in)$/iu, '').trim()} `;
     if (t === davor) break;
   }
   const fertig = `${t.trim().replace(/^zu (?=\p{Ll}+n$)/u, '')}${verb ? ` ${verb}` : ''}`.trim()

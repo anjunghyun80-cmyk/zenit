@@ -1,8 +1,8 @@
-// Der Assistent: antippen, sprechen, fertig. Der runde Knopf neben der Tab-Leiste ist auf
+// Der Assistent: antippen, sprechen, OK. Der runde Knopf neben der Tab-Leiste ist auf
 // jeder Seite da. Was ein Satz bedeutet, rechnet js/logik/assistent.js aus, das Zuhoeren
 // macht hoeren.js. Hier wird gezeigt, ausgefuehrt und auf Wunsch zurueckgenommen.
 
-import { el, id } from './dom.js';
+import { el, id, wenigerBewegung } from './dom.js';
 import { icon } from './icons.js';
 import { rund, pille, wachsfeld, etwasOffen, sheet, gruppe, knopf, fuss, toast } from './bausteine.js';
 import { klang } from './ton.js';
@@ -65,9 +65,12 @@ function bewirke(app, e) {
   if (e.farbe || e.thema || e.look) farbwelle(() => { if (e.farbe) app.setzeFarbe(e.farbe); if (e.thema) app.setzeThema(e.thema); if (e.look) app.setzeLook(...e.look); });
 }
 
-/** Springt dorthin, wo man die Aenderung sieht. */
-function zeige(app, z) {
-  if (z.tag) app.zeigeTag(z.tag);
+/** Springt dorthin, wo man die Aenderung sieht. zumPlan: gleich hinunter zum Tagesplan. */
+function zeige(app, z, zumPlan = false) {
+  if (z.tag) {
+    app.zeigeTag(z.tag);
+    if (zumPlan) setTimeout(() => { const p = document.querySelector('#inhalt .plan')?.closest('.abschnitt'); if (p && app.seite === 'heute') window.scrollTo({ top: p.getBoundingClientRect().top + window.scrollY - Math.round(window.innerHeight * 0.12), behavior: wenigerBewegung() ? 'auto' : 'smooth' }); }, 420);
+  }
   else if (z.kalender) { app.kalenderTag = z.kalender; app.kalenderAnsicht = 'monat'; if (app.seite === 'kalender') app.zeichne({ auftritt: true }); else app.geheZu('kalender'); } else if (z.jahr) app.oeffneJahr(z.jahr);
   else if (z.seite) { if (z.ansicht) app.trainingAnsicht = z.ansicht; if (app.seite === z.seite) app.zeichne({ auftritt: true }); else app.geheZu(z.seite); }
 }
@@ -80,12 +83,16 @@ export function oeffneAssistent(app) {
   const eingabe = wachsfeld({ placeholder: 'Oder schreib es', 'aria-label': 'Dem Assistenten schreiben', maxlength: 4000, enterkeyhint: 'send' });
   const senden = rund('senden', 'Ausführen', () => { const t = eingabe.value; eingabe.value = ''; eingabe.dispatchEvent(new Event('input')); eingabe.blur(); mache(t); }, 'voll');
   const tippt = () => { zeile.classList.toggle('tippt', Boolean(eingabe.value.trim())); };
-  const mikro = fuehlbar(el('button', { class: 'mikro', type: 'button', 'aria-label': 'Sprechen' }, [el('i'), el('i'), icon('mikro', 30, 1.9), icon('haken', 32, 2.4)]));
+  const mikro = fuehlbar(el('button', { class: 'mikro', type: 'button', 'aria-label': 'Sprechen' }, [el('i'), el('i'), icon('mikro', 30, 1.9)]));
   const mikroWort = el('b'); const mikroHilfe = el('span'); const unterMikro = el('p', { class: 'mikrotext' }, [mikroWort, mikroHilfe]);
   const zeile = el('div', { class: 'schreibzeile' }, [eingabe, senden]);
+  // OK steht immer an derselben Stelle: beim Sprechen heisst es "mach das", danach "zeig es mir".
+  let beiOk = null; const ok = knopf('OK', () => { if (eingabe.value.trim()) senden.click(); else beiOk?.(); }, 'ok');
+  const tasten = el('div', { class: 'tasten' }, [mikro, ok]);
+  const setzeOk = (fn) => { beiOk = fn; ok.hidden = !fn; tasten.classList.toggle('mit-ok', Boolean(fn)); };
   const blatt = el('section', { class: 'assistent', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Assistent' }, [
     el('div', { class: 'assistent-kopf' }, [el('span', { class: 'griffleiste' }), rund('kreuz', 'Schließen', () => zu())]),
-    gesagt, ergebnis, mikro, unterMikro, zeile,
+    gesagt, ergebnis, unterMikro, tasten, zeile,
   ]);
   const grund = el('div', { class: 'blende assistent-grund' }, [blatt]);
   let ohr = null; let angefangen = ''; let schauUhr = 0; let warsUhr = 0;
@@ -111,13 +118,13 @@ export function oeffneAssistent(app) {
     schauUhr = setTimeout(() => {
       if (!ohr || !offen) return;
       const r = satzOffen(text) && text.split(' ').length < 6 ? null : frage(text); const schritte = r?.schritte.filter((s) => !s.amEnde && s.symbol !== 'frage') ?? [];
-      if (schritte.length) { const v = el('div', { class: 'karten vorschau' }, schritte.map(karte)); ergebnis.replaceChildren(v); v.scrollTop = v.scrollHeight; } else if (!ergebnis.querySelector('.vorschau')) ergebnis.replaceChildren();
+      if (schritte.length) { const v = el('div', { class: 'karten vorschau' }, schritte.map(karte)); ergebnis.replaceChildren(v); v.scrollTop = v.scrollHeight; unter('Passt das?', 'Dann tipp auf OK. Oder rede einfach weiter.'); } else if (!ergebnis.querySelector('.vorschau')) ergebnis.replaceChildren();
     }, 200);
   };
 
   const mache = (text, { gesprochen = false, protokoll } = {}) => {
     if (!text.trim()) return;
-    angefangen = '';
+    angefangen = ''; setzeOk(null); unter('', '');
     sage(`„${text.trim()}“`);
     const alt = stand(app);
     const r = frage(text);
@@ -127,7 +134,7 @@ export function oeffneAssistent(app) {
     if (r.effekte.some((e) => e.zurueck)) {
       const ging = stelleHer(app);
       klang(ging ? 'zurueck' : 'frage');
-      ergebnis.replaceChildren(karte({ symbol: 'rueckgaengig', text: ging ? 'Rückgängig gemacht' : 'Es gibt nichts zum Zurücknehmen.' }));
+      ergebnis.replaceChildren(karte({ symbol: 'rueckgaengig', text: ging ? 'Rückgängig gemacht' : 'Es gibt nichts zum Zurücknehmen.' })); setzeOk(zu);
       return;
     }
     const geaendert = r.zustand !== app.zustand || r.effekte.some((e) => !e.seite && !e.tag);
@@ -139,18 +146,19 @@ export function oeffneAssistent(app) {
     if (geaendert) setTimeout(() => app.zeichne(), r.effekte.some((e) => e.farbe || e.thema) ? 60 : 0);
 
     klang(r.frage ? 'frage' : 'verstanden');
-    const ziel = r.schritte.find((s) => s.zeig)?.zeig;
+    const wo = r.schritte.find((s) => s.zeig); const ziel = wo?.zeig; const zumPlan = Boolean(ziel?.tag) && !['ziel', 'liste', 'rucksack'].includes(wo.symbol);
     ergebnis.replaceChildren(...(r.schritte.length ? [el('div', { class: 'karten' }, r.schritte.map(karte))] : []), ...(r.frage ? [el('p', { class: 'rueckfrage', text: r.frage })] : []),
       vorschlaege([
         ...(geaendert ? [{ text: 'Rückgängig', tu: () => nichtSo(text) }] : []),
-        ...(ziel && geaendert ? [{ text: 'Ansehen', tu: () => { zu(); setTimeout(() => zeige(app, ziel), 120); } }] : []),
         ...r.auswahl.map((a) => ({ text: a.text, tu: () => { if (a.statt) stelleHer(app); mache(a.befehl); } })),
       ], (v) => v.tu()));
+    if (geaendert) unter('Erledigt', ziel ? 'Mit OK siehst du es.' : '');
+    if (geaendert || !r.frage) setzeOk(() => { klang('zu'); zu(); if (ziel && geaendert) setTimeout(() => zeige(app, ziel, zumPlan), 120); });
   };
 
   /** Zurueck, und gleich fragen, wie es gemeint war. */
   const nichtSo = (text) => {
-    stelleHer(app); warFalsch(); klang('zurueck');
+    stelleHer(app); warFalsch(); klang('zurueck'); unter('', ''); setzeOk(zu);
     const wahl = deutungen(text, app.heute());
     ergebnis.replaceChildren(el('p', { class: 'rueckfrage', text: wahl.length ? 'Rückgängig gemacht. War es anders gemeint?' : 'Rückgängig gemacht.' }), vorschlaege(wahl, (v) => mache(v.befehl)));
   };
@@ -163,14 +171,15 @@ export function oeffneAssistent(app) {
     leer: 'Ich habe nichts gehört. Tipp auf das Mikrofon und sprich noch mal.',
   };
   const unter = (wort, hilfe) => { mikroWort.textContent = wort; mikroHilfe.textContent = hilfe; unterMikro.hidden = !wort; };
-  const still = () => { ohr = null; blatt.classList.remove('hoert', 'wartet'); mikro.setAttribute('aria-label', 'Sprechen'); unter('', ''); };
-  const HILFE = 'Sprich, so lange du willst. Pausen sind egal.';
+  const still = () => { ohr = null; blatt.classList.remove('hoert', 'wartet'); mikro.setAttribute('aria-label', 'Sprechen'); unter('', ''); setzeOk(null); };
+  const HILFE = 'Sprich, so lange du willst. Dann tipp auf OK.';
   /** Der Text steht da, ausgefuehrt ist noch nichts: weiterreden, ausfuehren oder neu. */
   const halteFest = (text, hinweis, ausfuehren) => {
     angefangen = text; sage(`${text} …`);
     ergebnis.replaceChildren(el('p', { class: 'rueckfrage', text: hinweis }), vorschlaege([
-      ...(ausfuehren ? [{ text: 'Ausführen', tu: () => mache(text, { gesprochen: true }) }] : []), { text: 'Weiterreden', tu: () => sprich() },
+      { text: 'Weiterreden', tu: () => sprich() },
       { text: 'Neu anfangen', tu: () => { angefangen = ''; zeigeBeispiele(); sprich(); } }], (v) => v.tu()));
+    setzeOk(ausfuehren ? () => mache(text, { gesprochen: true }) : null);
   };
   const sprich = () => {
     if (ohr) { ohr.fertig(); return; } // zweiter Tipp: Ich bin fertig
@@ -178,16 +187,16 @@ export function oeffneAssistent(app) {
     klang('hoert');
     sage(angefangen ? `${angefangen} …` : 'Ich höre zu …', !angefangen);
     zeile.classList.remove('wichtig');
-    blatt.classList.add('hoert'); mikro.setAttribute('aria-label', 'Fertig'); unter('Fertig', HILFE);
+    blatt.classList.add('hoert'); mikro.setAttribute('aria-label', 'Fertig'); unter('Ich höre zu', HILFE); setzeOk(() => ohr?.fertig());
     const ganz = (text) => [angefangen, text].filter(Boolean).join(' ');
     ohr = hoere({
       beiText: (text) => {
         if (!offen) return;
-        const alles = ganz(text); sage(alles); schaue(alles.replace(DAS_WARS, '')); unter('Fertig', HILFE);
+        const alles = ganz(text); sage(alles); schaue(alles.replace(DAS_WARS, '')); if (!ergebnis.querySelector('.vorschau')) unter('Ich höre zu', HILFE);
         clearTimeout(warsUhr); if (DAS_WARS.test(alles)) warsUhr = setTimeout(() => ohr?.fertig(), 1300);
       },
-      beiWarten: (an) => { blatt.classList.toggle('wartet', an); unter('Fertig', an ? 'Einen Moment …' : 'Jetzt sprechen.'); },
-      beiStill: (wann) => { if (!offen) return; if (wann === 'anfang') sage('Ich höre noch nichts. Sprich ruhig etwas lauter.', true); else unter('Fertig', 'Ich höre noch zu. Tipp hier, wenn das alles war.'); },
+      beiWarten: (an) => { blatt.classList.toggle('wartet', an); if (an) unter('Einen Moment …', ''); else unter('Jetzt sprechen', HILFE); },
+      beiStill: (wann) => { if (!offen) return; if (wann === 'anfang') sage('Ich höre noch nichts. Sprich ruhig etwas lauter.', true); else unter('Ich höre noch zu', 'War das alles? Dann tipp auf OK.'); },
       beiEnde: (wie, text, protokoll) => {
         still(); clearTimeout(schauUhr); clearTimeout(warsUhr);
         if (!offen || wie === 'zu') return;
@@ -205,10 +214,14 @@ export function oeffneAssistent(app) {
   eingabe.addEventListener('input', tippt);
   eingabe.addEventListener('focus', () => { ohr?.halt(); schliesseOhr(); }); // die Tastatur hat ein eigenes Mikrofon
   eingabe.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); senden.click(); } });
-  grund.addEventListener('pointerdown', (e) => { if (e.target === grund) { klang('zu'); zu(); } });
+  grund.addEventListener('pointerdown', (e) => {
+    if (e.target !== grund) return;
+    if (ohr && !gesagt.classList.contains('leise')) { ok.animate?.([{ scale: 1 }, { scale: 1.05 }, { scale: 1 }], { duration: 320, easing: 'ease-out' }); return; } // schon etwas gesagt: nicht aus Versehen wegtippen
+    klang('zu'); zu();
+  });
   document.addEventListener('keydown', taste);
 
-  offen = { zu };
+  setzeOk(null); offen = { zu };
   document.body.append(grund);
   document.body.classList.add('fest');
   zeigeBeispiele();
@@ -220,7 +233,8 @@ export function oeffneAssistent(app) {
 export function verlaufBlatt() {
   const liste = erinnere('assistent', []).slice().reverse();
   const zeit = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
-  const alsText = () => [`Zenit-Assistent, Safari ${safari() || '?'}, iOS 27: ${abIos27() ? 'ja' : 'nein'}, als App: ${matchMedia('(display-mode: standalone)').matches || navigator.standalone === true ? 'ja' : 'nein'}`, ...liste.map((e) => `${e.falsch ? 'FALSCH ' : ''}${zeit.format(new Date(e.zeit))} „${e.text}“ -> ${e.getan}${e.ohr ? ` [${e.ohr.join(', ')}]` : ''}`)].join('\n');
+  let fassung = '?'; globalThis.caches?.keys().then((k) => { fassung = k.join(' ') || '?'; }).catch(() => {});
+  const alsText = () => [`Zenit-Assistent, Fassung ${fassung}, Safari ${safari() || '?'}, iOS 27: ${abIos27() ? 'ja' : 'nein'}, als App: ${matchMedia('(display-mode: standalone)').matches || navigator.standalone === true ? 'ja' : 'nein'}`, ...liste.map((e) => `${e.falsch ? 'FALSCH ' : ''}${zeit.format(new Date(e.zeit))} „${e.text}“ -> ${e.getan}${e.ohr ? ` [${e.ohr.join(', ')}]` : ''}`)].join('\n');
   sheet('Assistent', (zu) => [
     liste.length ? gruppe(liste.map((e) => el('div', { class: 'zeile' }, [el('span', { class: 'zeile-text' }, [el('b', { text: e.text ? `„${e.text}“` : 'Nichts gehört' }), el('span', { text: `${e.falsch ? 'Zurückgenommen: ' : ''}${e.getan}` })])]))) : el('p', { class: 'leise mitte', text: 'Hier steht, was du zu ihm gesagt hast.' }),
     liste.length ? el('div', {}, [
